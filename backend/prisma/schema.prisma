@@ -1,0 +1,345 @@
+// Skillboost platform data model.
+// Every business-owned record carries businessId so data stays separated per business.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------------------------------------------------------------- tenancy & users
+
+model Business {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  settings     BusinessSettings?
+  memberships  Membership[]
+  connection   WhatsAppConnection?
+  leads        Lead[]
+  conversations Conversation[]
+  messages     Message[]
+  replies      Reply[]
+  keywords     Keyword[]
+  replyLogs    ReplyLog[]
+  auditLogs    AuditLog[]
+}
+
+model BusinessSettings {
+  businessId          String   @id
+  business            Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  autoReplyEnabled    Boolean  @default(true)
+  welcomeMenuIntro    String   @default("Hi, thanks for reaching out. Reply with a number to learn more:")
+  handoffMessage      String   @default("Thanks for your message. A member of our team will get back to you shortly.")
+  handoffKeywords     String[] @default(["agent", "human", "person", "speak to someone", "customer care", "payment", "i have paid", "i've paid", "refund"])
+  optOutKeywords      String[] @default(["stop", "unsubscribe"])
+  greetingKeywords    String[] @default(["hi", "hello", "hey", "good morning", "good afternoon", "good evening"])
+  replyCooldownMinutes Int     @default(60)
+  groupingDelaySeconds Int     @default(5)
+  maxRepliesPerMessage Int     @default(3)
+  messageRetentionDays Int     @default(90)
+  // Business hours. businessHours: { "mon": { "open": "09:00", "close": "17:00" } | null, ... }
+  businessHoursEnabled Boolean @default(false)
+  timezone            String   @default("Africa/Lagos")
+  businessHours       Json     @default("{\"mon\":{\"open\":\"09:00\",\"close\":\"17:00\"},\"tue\":{\"open\":\"09:00\",\"close\":\"17:00\"},\"wed\":{\"open\":\"09:00\",\"close\":\"17:00\"},\"thu\":{\"open\":\"09:00\",\"close\":\"17:00\"},\"fri\":{\"open\":\"09:00\",\"close\":\"17:00\"},\"sat\":null,\"sun\":null}")
+  afterHoursMode      AfterHoursMode @default(REPLIES_CONTINUE)
+  afterHoursMessage   String   @default("Thanks for your message. We're currently closed and will get back to you during business hours.")
+  // Lead source rules: [{ "phrase": "instagram", "source": "Instagram" }], matched against the first message.
+  sourceRules         Json     @default("[]")
+  updatedAt           DateTime @updatedAt
+}
+
+enum AfterHoursMode {
+  REPLIES_CONTINUE // course replies still go out; handoffs get the after-hours message
+  AWAY_ONLY        // only the after-hours message is sent (once per cooldown)
+}
+
+enum Role {
+  OWNER
+  STAFF
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  tokenVersion Int      @default(0) // bump to sign the user out everywhere
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  memberships      Membership[]
+  assignedLeads    Lead[]          @relation("LeadAssignee")
+  takenOver        Conversation[]  @relation("ConversationTakenOverBy")
+  sentMessages     Message[]       @relation("MessageSentBy")
+  events           ConversationEvent[]
+  statusChanges    Lead[]          @relation("LeadStatusSetBy")
+  auditLogs        AuditLog[]
+}
+
+model Membership {
+  id         String   @id @default(cuid())
+  businessId String
+  userId     String
+  role       Role
+  createdAt  DateTime @default(now())
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, userId])
+}
+
+// ---------------------------------------------------------------- WhatsApp connection
+
+enum ConnectionStatus {
+  DISCONNECTED
+  CONNECTING
+  WAITING_QR
+  CONNECTED
+}
+
+model WhatsAppConnection {
+  id          String           @id @default(cuid())
+  businessId  String           @unique
+  business    Business         @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  provider    String           @default("baileys")
+  status      ConnectionStatus @default(DISCONNECTED)
+  phone       String?
+  lastError   String?
+  connectedAt DateTime?
+  updatedAt   DateTime         @updatedAt
+
+  authKeys    WhatsAppAuthKey[]
+}
+
+// Baileys auth state, stored per business and encrypted at rest (value is ciphertext).
+model WhatsAppAuthKey {
+  connectionId String
+  key          String
+  value        String
+  connection   WhatsAppConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+
+  @@id([connectionId, key])
+}
+
+// ---------------------------------------------------------------- leads & conversations
+
+enum LeadStatus {
+  NEW
+  ENGAGED
+  FOLLOW_UP
+  CONVERTED
+  LOST
+  OPTED_OUT
+}
+
+model Lead {
+  id              String     @id @default(cuid())
+  businessId      String
+  business        Business   @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  whatsappId      String     // provider chat id (jid)
+  phone           String?    // E.164 when known
+  name            String?
+  profileName     String?    // WhatsApp display name
+  source          String?
+  status          LeadStatus @default(NEW)
+  statusSetById   String?
+  statusSetBy     User?      @relation("LeadStatusSetBy", fields: [statusSetById], references: [id], onDelete: SetNull)
+  statusSetAt     DateTime?
+  statusSetByAutomation Boolean @default(false)
+  assigneeId      String?
+  assignee        User?      @relation("LeadAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  followUpDueAt   DateTime?
+  notes           String?
+  interests       String[]   // reply titles the customer asked about
+  firstContactAt  DateTime   @default(now())
+  lastMessageAt   DateTime?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  conversation    Conversation?
+
+  @@unique([businessId, whatsappId])
+  @@index([businessId, status])
+  @@index([businessId, assigneeId])
+}
+
+// Declaration order matters: the dashboard sorts by mode descending (needs a person first).
+enum AutomationMode {
+  AUTO           // auto-reply is on
+  HUMAN          // a person has taken over
+  NEEDS_PERSON   // paused by the system, waiting for someone to take over
+}
+
+model Conversation {
+  id              String         @id @default(cuid())
+  businessId      String
+  business        Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  leadId          String         @unique
+  lead            Lead           @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  mode            AutomationMode @default(AUTO)
+  handoffReason   String?        // e.g. "Payment question", "Unmatched after menu"
+  modeChangedAt   DateTime       @default(now())
+  takenOverById   String?
+  takenOverBy     User?          @relation("ConversationTakenOverBy", fields: [takenOverById], references: [id], onDelete: SetNull)
+  closedAt        DateTime?
+  menuSentAt      DateTime?
+  processedUpTo   DateTime?      // inbound messages up to this time have been handled by the matcher
+  lastInboundAt   DateTime?
+  lastMessageAt   DateTime?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  messages        Message[]
+  events          ConversationEvent[]
+  replyLogs       ReplyLog[]
+
+  @@index([businessId, mode])
+  @@index([businessId, lastMessageAt])
+}
+
+enum Direction {
+  INBOUND
+  OUTBOUND
+}
+
+enum SenderType {
+  CUSTOMER
+  AUTOMATION
+  USER
+}
+
+enum SendState {
+  RECEIVED  // inbound
+  PENDING
+  SENT
+  FAILED
+}
+
+model Message {
+  id                String       @id @default(cuid())
+  businessId        String
+  business          Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  conversationId    String
+  conversation      Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  direction         Direction
+  senderType        SenderType
+  sentById          String?
+  sentBy            User?        @relation("MessageSentBy", fields: [sentById], references: [id], onDelete: SetNull)
+  text              String
+  messageType       String       @default("text") // text | unsupported
+  providerMessageId String?
+  sendState         SendState
+  error             String?
+  replyId           String?      // set when an automated reply was sent
+  createdAt         DateTime     @default(now())
+
+  replyLogs         ReplyLog[]
+
+  @@unique([businessId, providerMessageId])
+  @@index([conversationId, createdAt])
+}
+
+enum EventType {
+  HANDOFF_REQUESTED
+  TAKEN_OVER
+  RESUMED
+  CLOSED
+  REOPENED
+  STATUS_CHANGED
+  ASSIGNED
+  OPTED_OUT
+}
+
+model ConversationEvent {
+  id             String       @id @default(cuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  type           EventType
+  actorId        String?      // null = automation
+  actor          User?        @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  detail         String?
+  createdAt      DateTime     @default(now())
+
+  @@index([conversationId, createdAt])
+}
+
+// ---------------------------------------------------------------- reply library
+
+model Reply {
+  id         String   @id @default(cuid())
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  title      String
+  body       String   // sent exactly as written
+  menuLabel  String
+  menuOrder  Int
+  priority   Int      @default(0)
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  keywords   Keyword[]
+  logs       ReplyLog[]
+
+  @@index([businessId, active])
+}
+
+model Keyword {
+  id         String   @id @default(cuid())
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  replyId    String
+  reply      Reply    @relation(fields: [replyId], references: [id], onDelete: Cascade)
+  phrase     String   // stored normalized
+
+  @@unique([businessId, phrase])
+}
+
+enum ReplyKind {
+  REPLY
+  MENU
+  HANDOFF
+  AFTER_HOURS
+}
+
+model ReplyLog {
+  id             String       @id @default(cuid())
+  businessId     String
+  business       Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  kind           ReplyKind
+  replyId        String?
+  reply          Reply?       @relation(fields: [replyId], references: [id], onDelete: SetNull)
+  matchedKeyword String?
+  suppressed     Boolean      @default(false) // true when held back by the cooldown or the send failed
+  unmatched      Boolean      @default(false) // the customer's message matched no keyword
+  messageId      String?      // newest inbound message that led to this decision
+  message        Message?     @relation(fields: [messageId], references: [id], onDelete: SetNull)
+  createdAt      DateTime     @default(now())
+
+  @@index([conversationId, replyId, createdAt])
+  @@index([businessId, createdAt])
+}
+
+// ---------------------------------------------------------------- audit
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  actorId    String?
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  action     String
+  target     String?
+  createdAt  DateTime @default(now())
+
+  @@index([businessId, createdAt])
+}

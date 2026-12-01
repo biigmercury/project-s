@@ -1,0 +1,163 @@
+// Baileys transport for one business. Owns exactly one socket at a time, with a
+// reconnect guard and capped backoff so a flapping connection can't stack sockets.
+import makeWASocket, {
+  DisconnectReason,
+  fetchLatestBaileysVersion,
+  generateMessageIDV2,
+  jidNormalizedUser,
+  type WASocket,
+} from "@whiskeysockets/baileys";
+import pino from "pino";
+import QRCode from "qrcode";
+import { parseIncoming } from "./parse.js";
+import type {
+  ConnectionHandlers,
+  ConnectionStatus,
+  MessagingConnection,
+  SendResult,
+} from "../types.js";
+import { clearAuthState, useDatabaseAuthState } from "./authState.js";
+
+// Baileys logs benign protocol noise at warn/error; keep it quiet.
+const baileysLogger = pino({ level: "silent" });
+
+export function createBaileysConnection(connectionId: string, handlers: ConnectionHandlers): MessagingConnection {
+  let sock: WASocket | null = null;
+  let connecting = false;
+  let manualClose = false;
+  let backoffMs = 1000;
+  let current: ConnectionStatus = { state: "DISCONNECTED", phone: null };
+  // Ids of messages this system sent, so their echoes aren't recorded as "sent from the phone".
+  const ownSends = new Map<string, number>();
+  const OWN_SEND_TTL_MS = 10 * 60_000;
+  const PHONE_MESSAGE_MAX_AGE_MS = 5 * 60_000;
+
+  const setStatus = (next: Partial<ConnectionStatus> & Pick<ConnectionStatus, "state">) => {
+    current = { phone: current.phone, ...next };
+    handlers.onStatus(current);
+  };
+
+  async function connect(): Promise<void> {
+    if (connecting || current.state === "CONNECTED") return;
+    connecting = true;
+    manualClose = false;
+    setStatus({ state: "CONNECTING" });
+
+    const { state, saveCreds } = await useDatabaseAuthState(connectionId);
+    const { version } = await fetchLatestBaileysVersion();
+    const socket = makeWASocket({ version, auth: state, logger: baileysLogger, markOnlineOnConnect: false });
+    sock = socket;
+
+    socket.ev.on("creds.update", saveCreds);
+
+    socket.ev.on("connection.update", async ({ connection, lastDisconnect, qr }) => {
+      if (qr) {
+        setStatus({ state: "WAITING_QR" });
+        try {
+          handlers.onQr(await QRCode.toDataURL(qr, { margin: 1, width: 320 }));
+        } catch {
+          /* ignore QR render errors */
+        }
+      }
+
+      if (connection === "open") {
+        connecting = false;
+        backoffMs = 1000;
+        const me = socket.user?.id?.split(":")[0]?.split("@")[0];
+        setStatus({ state: "CONNECTED", phone: me ? `+${me}` : null, error: undefined });
+      }
+
+      if (connection === "close") {
+        connecting = false;
+        if (sock !== socket) return; // a newer socket replaced this one
+        const code = (lastDisconnect?.error as { output?: { statusCode?: number } } | undefined)?.output?.statusCode;
+        setStatus({ state: "DISCONNECTED", error: lastDisconnect?.error?.message });
+
+        if (manualClose) {
+          sock = null;
+          return;
+        }
+        if (code === DisconnectReason.loggedOut) {
+          // A revoked linked-device session can't recover: forget it and offer a fresh QR.
+          sock = null;
+          await clearAuthState(connectionId).catch(() => {});
+          setStatus({ state: "DISCONNECTED", phone: null, error: "Logged out from the phone" });
+          setTimeout(() => connect().catch(() => {}), 1000);
+          return;
+        }
+        const wait = Math.min(backoffMs, 30_000);
+        backoffMs = wait * 2;
+        setTimeout(() => connect().catch(() => {}), wait);
+      }
+    });
+
+    socket.ev.on("messages.upsert", ({ messages, type }) => {
+      // "notify" = new messages (customers, and staff typing on the phone).
+      // "append" = history and echoes of our own sends; never processed.
+      if (type !== "notify") return;
+      const ownJid = socket.user?.id ? jidNormalizedUser(socket.user.id) : null;
+      const now = Date.now();
+      for (const [id, at] of ownSends) if (now - at > OWN_SEND_TTL_MS) ownSends.delete(id);
+
+      for (const msg of messages) {
+        const parsed = parseIncoming(msg);
+        if (!parsed) continue;
+        if (parsed.fromMe) {
+          if (ownSends.has(parsed.providerMessageId)) continue; // sent by this system
+          if (ownJid && parsed.chatId === ownJid) continue; // "message yourself" chat
+          if (now - parsed.receivedAt.getTime() > PHONE_MESSAGE_MAX_AGE_MS) continue; // old sync
+        }
+        handlers.onMessage(parsed);
+      }
+    });
+  }
+
+  async function disconnect(): Promise<void> {
+    manualClose = true;
+    try {
+      await sock?.logout();
+    } catch {
+      /* ignore */
+    }
+    try {
+      sock?.end(undefined);
+    } catch {
+      /* ignore */
+    }
+    sock = null;
+    connecting = false;
+    await clearAuthState(connectionId);
+    setStatus({ state: "DISCONNECTED", phone: null, error: undefined });
+  }
+
+  async function reconnect(): Promise<void> {
+    manualClose = true;
+    try {
+      sock?.end(new Error("manual reconnect"));
+    } catch {
+      /* ignore */
+    }
+    sock = null;
+    connecting = false;
+    setStatus({ state: "DISCONNECTED" });
+    await connect();
+  }
+
+  async function send(chatId: string, text: string): Promise<SendResult> {
+    if (!sock || current.state !== "CONNECTED") throw new Error("WhatsApp is not connected");
+    const messageId = generateMessageIDV2(sock.user?.id);
+    ownSends.set(messageId, Date.now());
+    const sent = await sock.sendMessage(chatId, { text }, { messageId });
+    return { providerMessageId: sent?.key?.id ?? messageId };
+  }
+
+  async function setTyping(chatId: string, typing: boolean): Promise<void> {
+    try {
+      await sock?.sendPresenceUpdate(typing ? "composing" : "paused", chatId);
+    } catch {
+      /* best-effort */
+    }
+  }
+
+  return { connect, disconnect, reconnect, send, setTyping, status: () => current };
+}
