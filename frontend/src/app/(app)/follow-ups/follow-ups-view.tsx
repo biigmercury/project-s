@@ -3,9 +3,8 @@
 import { useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { CalendarCheck, Undo2 } from "lucide-react";
-import type { AssigneeFilter } from "@/lib/api/contract";
 import { describeError } from "@/lib/api/errors";
-import type { LeadListItem } from "@/lib/api/types";
+import type { FollowUpItem } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
 import { displayLeadName } from "@/lib/format";
 import { useCurrentUser, useWorkspace } from "@/lib/session/session-context";
@@ -18,20 +17,19 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/states";
 import { FollowUpRow } from "@/components/follow-ups/follow-up-row";
 
-type Scope = "mine" | "all" | "unassigned";
+// Follow-up leads always have an owner (the API requires one), so there's no "Unassigned" view.
+type Scope = "mine" | "all";
 
 const NOTICE_MS = 10_000;
 
 const SCOPES: { value: Scope; label: string }[] = [
   { value: "mine", label: "Mine" },
   { value: "all", label: "Everyone" },
-  { value: "unassigned", label: "Unassigned" },
 ];
 
-const ASSIGNEE: Record<Scope, AssigneeFilter | undefined> = {
+const ASSIGNEE: Record<Scope, "me" | undefined> = {
   mine: "me",
   all: undefined,
-  unassigned: "unassigned",
 };
 
 const EMPTY: Record<Scope, { title: string; description: string }> = {
@@ -43,14 +41,10 @@ const EMPTY: Record<Scope, { title: string; description: string }> = {
     title: "No follow-ups scheduled",
     description: "Set a lead to Follow-up with an owner and due date, and it shows here.",
   },
-  unassigned: {
-    title: "Every follow-up has an owner",
-    description: "Leads with a due date but no owner would show here.",
-  },
 };
 
 function parseScope(value: string | null): Scope {
-  return value === "all" || value === "unassigned" ? value : "mine";
+  return value === "all" ? "all" : "mine";
 }
 
 /** Follow-up queue (FR-11): manual follow-ups grouped by due day, soonest first. */
@@ -81,10 +75,10 @@ export function FollowUpsView() {
     resumeNotice();
   }
 
-  function runAction(item: LeadListItem, kind: "done" | "snooze") {
-    const name = displayLeadName(item.lead);
-    const leadId = item.lead.id;
-    const { change, undo } = kind === "done" ? markFollowUpDone(item.lead) : snoozeFollowUp(item.lead);
+  function runAction(item: FollowUpItem, kind: "done" | "snooze") {
+    const name = displayLeadName(item);
+    const leadId = item.id;
+    const { change, undo } = kind === "done" ? markFollowUpDone(item) : snoozeFollowUp(item);
     setNotice(null);
     updateLead.mutate(
       { leadId, input: change },
@@ -105,16 +99,10 @@ export function FollowUpsView() {
 
   const busyFor = (leadId: string): "done" | "snooze" | null => {
     if (!updateLead.isPending || updateLead.variables?.leadId !== leadId) return null;
-    return "followUpDueAt" in updateLead.variables.input && updateLead.variables.input.followUpDueAt === null
-      ? "done"
-      : "snooze";
+    return updateLead.variables.input.status === "ENGAGED" ? "done" : "snooze";
   };
-  const items = useMemo(() => queue.data?.pages.flatMap((page) => page.items) ?? [], [queue.data]);
-  // Group against the last fetch time (refreshed every poll) rather than reading the clock in render.
-  const groups = useMemo(
-    () => groupFollowUps(items, new Date(queue.dataUpdatedAt)),
-    [items, queue.dataUpdatedAt],
-  );
+  const items = useMemo(() => queue.data ?? [], [queue.data]);
+  const groups = useMemo(() => groupFollowUps(items), [items]);
   const overdue = groups.find((g) => g.key === "overdue")?.items.length ?? 0;
 
   function setScope(next: Scope) {
@@ -225,7 +213,7 @@ export function FollowUpsView() {
               </h2>
               <ul className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface-2">
                 {group.items.map((item) => (
-                  <li key={item.lead.id}>
+                  <li key={item.id}>
                     <FollowUpRow
                       item={item}
                       group={group.key}
@@ -233,7 +221,7 @@ export function FollowUpsView() {
                       actions={
                         canEdit
                           ? {
-                              busy: busyFor(item.lead.id),
+                              busy: busyFor(item.id),
                               onDone: () => runAction(item, "done"),
                               onSnooze: () => runAction(item, "snooze"),
                             }
@@ -245,13 +233,6 @@ export function FollowUpsView() {
               </ul>
             </section>
           ))}
-          {queue.hasNextPage ? (
-            <div className="flex justify-center">
-              <Button onClick={() => void queue.fetchNextPage()} loading={queue.isFetchingNextPage}>
-                Load more
-              </Button>
-            </div>
-          ) : null}
         </div>
       )}
     </div>

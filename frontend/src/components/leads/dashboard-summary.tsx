@@ -4,7 +4,7 @@ import { cn } from "@/lib/cn";
 interface DashboardSummaryProps {
   needsHuman: { count: number; hasMore: boolean } | undefined;
   /** The signed-in user's own follow-ups; undefined while loading or without access. */
-  followUps: { overdue: number; today: number; hasMore: boolean } | undefined;
+  followUps: { overdue: number; today: number } | undefined;
   onShowNeedsHuman: () => void;
 }
 
@@ -34,7 +34,7 @@ export function DashboardSummary({ needsHuman, followUps, onShowNeedsHuman }: Da
       {followUps && followUps.overdue > 0 ? (
         <Link href="/follow-ups" className={cn(item, "font-medium text-danger-text")}>
           <Dot className="bg-danger-text" />
-          {plus(followUps.overdue, followUps.hasMore)} of your follow-ups overdue
+          {followUps.overdue} of your follow-ups overdue
         </Link>
       ) : null}
       {followUps && followUps.today > 0 ? (

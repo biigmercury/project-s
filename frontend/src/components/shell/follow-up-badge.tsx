@@ -7,7 +7,7 @@ import { cn } from "@/lib/cn";
 export function FollowUpBadge({ className }: { className?: string }) {
   const due = useMyFollowUpsDue();
   if (!due || due.overdue === 0) return null;
-  const label = due.overdue > 99 || (due.hasMore && due.overdue >= 50) ? "50+" : String(due.overdue);
+  const label = due.overdue > 99 ? "99+" : String(due.overdue);
   return (
     <span
       className={cn(

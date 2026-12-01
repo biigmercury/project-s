@@ -1,49 +1,50 @@
-import type { ConversationSummary, Lead, LeadListItem } from "@/lib/api/types";
+import type { ConversationListItem, FollowUpItem, Lead } from "@/lib/api/types";
 
-/** Builders for unit tests. Override only the fields a test cares about. */
+/** Builders for unit tests, shaped like backend responses. Override only what a test cares about. */
 
 export function makeLead(overrides: Partial<Lead> = {}): Lead {
   return {
     id: "lead_1",
-    businessId: "biz_glow",
-    waIdentifier: "2348030000101",
     name: "Ngozi Adeyemi",
-    avatarUrl: null,
-    status: "ENGAGED",
-    assignedUser: null,
-    followUpDueAt: null,
+    profileName: "Ngozi A.",
+    displayName: "Ngozi Adeyemi",
+    phone: "2348030000101",
     source: "Instagram",
+    status: "ENGAGED",
+    statusSetBy: null,
+    statusSetByAutomation: false,
+    statusSetAt: null,
+    assignee: null,
+    followUpDueAt: null,
+    followUpState: "NONE",
     notes: null,
-    statusChangedBy: null,
-    statusChangedAt: null,
-    createdAt: "2026-11-20T09:00:00.000Z",
-    updatedAt: "2026-11-27T09:00:00.000Z",
+    interests: [],
+    firstContactAt: "2026-11-20T09:00:00.000Z",
+    lastMessageAt: "2026-11-27T09:00:00.000Z",
     ...overrides,
   };
 }
 
-export function makeConversation(overrides: Partial<ConversationSummary> = {}): ConversationSummary {
+export function makeConversation(
+  overrides: Partial<ConversationListItem> = {},
+  lead: Partial<Lead> = {},
+): ConversationListItem {
   return {
     id: "conv_1",
-    businessId: "biz_glow",
-    leadId: "lead_1",
-    isAutomationPaused: false,
-    pausedBy: null,
-    pausedAt: null,
+    state: "AUTO_REPLYING",
+    mode: "AUTO",
     handoffReason: null,
-    lastResumedBy: null,
-    lastResumedAt: null,
+    modeChangedAt: null,
+    takenOverBy: null,
+    closedAt: null,
+    lastMessageAt: "2026-11-27T09:00:00.000Z",
+    lead: makeLead(lead),
     lastMessage: null,
+    lastReplyFailed: false,
     ...overrides,
   };
 }
 
-export function makeItem(
-  lead: Partial<Lead> = {},
-  conversation: Partial<ConversationSummary> | null = {},
-): LeadListItem {
-  return {
-    lead: makeLead(lead),
-    conversation: conversation === null ? null : makeConversation(conversation),
-  };
+export function makeFollowUp(overrides: Partial<FollowUpItem> = {}): FollowUpItem {
+  return { ...makeLead({ status: "FOLLOW_UP" }), conversationId: "conv_1", ...overrides };
 }

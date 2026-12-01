@@ -2,24 +2,21 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { Search, SlidersHorizontal, X } from "lucide-react";
-import type { LeadStatus, WorkspaceMember } from "@/lib/api/types";
+import type { LeadStatus, Member } from "@/lib/api/types";
 import { LEAD_STATUSES, LEAD_STATUS_SHORT_LABEL } from "@/lib/domain/lead-status";
 import { cn } from "@/lib/cn";
 import { useOverflowFade } from "@/lib/use-overflow-fade";
-import {
-  DEFAULT_FILTERS,
-  hasActiveFilters,
-  validateDateRange,
-  type DatePreset,
-  type LeadFilters,
-} from "@/features/leads/lead-filters";
+import { DEFAULT_FILTERS, hasActiveFilters, type DatePreset, type LeadFilters } from "@/features/leads/lead-filters";
 import { Button } from "@/components/ui/button";
 
 interface LeadFilterBarProps {
   filters: LeadFilters;
   onChange: (filters: LeadFilters) => void;
-  members: WorkspaceMember[] | undefined;
+  members: Member[] | undefined;
   currentUserId: string;
+  /** Leads per status (GET /conversations/summary), shown on the status pills. */
+  statusCounts?: Record<LeadStatus, number>;
+  total?: number;
 }
 
 const DATE_OPTIONS: { value: DatePreset; label: string }[] = [
@@ -27,7 +24,6 @@ const DATE_OPTIONS: { value: DatePreset; label: string }[] = [
   { value: "today", label: "Today" },
   { value: "7d", label: "Last 7 days" },
   { value: "30d", label: "Last 30 days" },
-  { value: "custom", label: "Custom range" },
 ];
 
 const SEARCH_DEBOUNCE_MS = 300;
@@ -40,22 +36,17 @@ const selectClass = `${glassControl} w-full cursor-pointer px-4 md:w-auto`;
 /** Visible label in the phone sheet, screen-reader only on desktop. */
 const sheetLabel = "text-xs font-medium text-ink-muted md:sr-only";
 
-const dayFormatter = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
-
 /**
  * Desktop: search, dropdowns and status pills inline.
  * Phones: search plus a Filters button; the rest opens in a bottom sheet, and
  * active filters show as removable chips so the lead cards start near the top.
  * The controls are rendered once and only change layout, so ids stay unique.
  */
-export function LeadFilterBar({ filters, onChange, members, currentUserId }: LeadFilterBarProps) {
+export function LeadFilterBar({ filters, onChange, members, currentUserId, statusCounts, total }: LeadFilterBarProps) {
   const ids = {
     search: useId(),
     assignee: useId(),
     date: useId(),
-    from: useId(),
-    to: useId(),
-    rangeError: useId(),
     sheetTitle: useId(),
   };
   const [searchDraft, setSearchDraft] = useState(filters.q);
@@ -108,13 +99,9 @@ export function LeadFilterBar({ filters, onChange, members, currentUserId }: Lea
     };
   }, [sheetOpen]);
 
-  const rangeError = validateDateRange(filters);
-
+  // One status at a time (GET /conversations takes a single status); tap again to clear.
   function toggleStatus(status: LeadStatus) {
-    const statuses = filters.statuses.includes(status)
-      ? filters.statuses.filter((s) => s !== status)
-      : [...filters.statuses, status];
-    onChange({ ...filters, statuses });
+    onChange({ ...filters, status: filters.status === status ? null : status });
   }
 
   const assigneeLabel = (value: string): string => {
@@ -123,30 +110,21 @@ export function LeadFilterBar({ filters, onChange, members, currentUserId }: Lea
     return members?.find((m) => m.id === value)?.name ?? "Owner";
   };
 
-  const dateLabel = (): string => {
-    if (filters.date !== "custom") return DATE_OPTIONS.find((o) => o.value === filters.date)?.label ?? "";
-    const fmt = (iso: string) => dayFormatter.format(new Date(`${iso}T00:00:00`));
-    if (filters.from && filters.to) return `${fmt(filters.from)} – ${fmt(filters.to)}`;
-    if (filters.from) return `From ${fmt(filters.from)}`;
-    if (filters.to) return `Until ${fmt(filters.to)}`;
-    return "Custom range";
-  };
+  const dateLabel = () => DATE_OPTIONS.find((o) => o.value === filters.date)?.label ?? "";
 
   // Removable chips for the phone layout (search already shows in its own field).
   const chips: { key: string; label: string; remove: () => void }[] = [
     ...(filters.attention
       ? [{ key: "attention", label: "Needs a person", remove: () => onChange({ ...filters, attention: null }) }]
       : []),
-    ...filters.statuses.map((status) => ({
-      key: status,
-      label: LEAD_STATUS_SHORT_LABEL[status],
-      remove: () => toggleStatus(status),
-    })),
+    ...(filters.status
+      ? [{ key: "status", label: LEAD_STATUS_SHORT_LABEL[filters.status], remove: () => onChange({ ...filters, status: null }) }]
+      : []),
     ...(filters.assignee
       ? [{ key: "assignee", label: assigneeLabel(filters.assignee), remove: () => onChange({ ...filters, assignee: null }) }]
       : []),
     ...(filters.date !== "any"
-      ? [{ key: "date", label: dateLabel(), remove: () => onChange({ ...filters, date: "any", from: "", to: "" }) }]
+      ? [{ key: "date", label: dateLabel(), remove: () => onChange({ ...filters, date: "any" }) }]
       : []),
   ];
 
@@ -254,9 +232,7 @@ export function LeadFilterBar({ filters, onChange, members, currentUserId }: Lea
             <select
               id={ids.date}
               value={filters.date}
-              onChange={(event) =>
-                onChange({ ...filters, date: event.target.value as DatePreset, from: "", to: "" })
-              }
+              onChange={(event) => onChange({ ...filters, date: event.target.value as DatePreset })}
               className={selectClass}
             >
               {DATE_OPTIONS.map((option) => (
@@ -279,47 +255,6 @@ export function LeadFilterBar({ filters, onChange, members, currentUserId }: Lea
             </Button>
           ) : null}
 
-          {filters.date === "custom" ? (
-            <fieldset className="space-y-2 md:basis-full">
-              <legend className="sr-only">Custom last-activity range</legend>
-              <div className="grid grid-cols-2 gap-2 sm:flex sm:items-end">
-                <div className="space-y-1">
-                  <label htmlFor={ids.from} className="text-xs text-ink-muted">
-                    From
-                  </label>
-                  <input
-                    id={ids.from}
-                    type="date"
-                    value={filters.from}
-                    onChange={(event) => onChange({ ...filters, from: event.target.value })}
-                    aria-invalid={rangeError ? true : undefined}
-                    aria-describedby={rangeError ? ids.rangeError : undefined}
-                    className={cn(glassControl, "w-full px-4")}
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label htmlFor={ids.to} className="text-xs text-ink-muted">
-                    To
-                  </label>
-                  <input
-                    id={ids.to}
-                    type="date"
-                    value={filters.to}
-                    onChange={(event) => onChange({ ...filters, to: event.target.value })}
-                    aria-invalid={rangeError ? true : undefined}
-                    aria-describedby={rangeError ? ids.rangeError : undefined}
-                    className={cn(glassControl, "w-full px-4")}
-                  />
-                </div>
-              </div>
-              {rangeError ? (
-                <p id={ids.rangeError} className="text-sm text-danger-text">
-                  {rangeError}
-                </p>
-              ) : null}
-            </fieldset>
-          ) : null}
-
           <div className="space-y-1.5 md:basis-full">
             <p className={sheetLabel} aria-hidden>
               Status
@@ -333,20 +268,21 @@ export function LeadFilterBar({ filters, onChange, members, currentUserId }: Lea
             >
               <StatusChip
                 label="All"
-                pressed={filters.statuses.length === 0}
-                onClick={() => onChange({ ...filters, statuses: [] })}
+                count={total}
+                pressed={filters.status === null}
+                onClick={() => onChange({ ...filters, status: null })}
               />
               {LEAD_STATUSES.map((status) => (
                 <StatusChip
                   key={status}
                   label={LEAD_STATUS_SHORT_LABEL[status]}
-                  pressed={filters.statuses.includes(status)}
+                  count={statusCounts?.[status]}
+                  pressed={filters.status === status}
                   onClick={() => toggleStatus(status)}
                 />
               ))}
             </div>
           </div>
-
 
           <div className="flex gap-2 border-t border-line pt-4 md:hidden">
             <Button
@@ -387,10 +323,13 @@ export function LeadFilterBar({ filters, onChange, members, currentUserId }: Lea
 
 function StatusChip({
   label,
+  count,
   pressed,
   onClick,
 }: {
   label: string;
+  /** Leads in this status across the workspace; hidden until loaded. */
+  count?: number;
   pressed: boolean;
   onClick: () => void;
 }) {
@@ -400,11 +339,17 @@ function StatusChip({
       aria-pressed={pressed}
       onClick={onClick}
       className={cn(
-        "h-9 shrink-0 rounded-full px-4 text-sm font-medium transition-colors",
+        "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-4 text-sm font-medium transition-colors",
         pressed ? "bg-ink text-canvas shadow-sm" : "text-ink-muted hover:text-ink",
       )}
     >
       {label}
+      {count !== undefined ? (
+        <span className={cn("text-xs tabular-nums", pressed ? "text-canvas/70" : "text-ink-subtle")}>
+          {count}
+          <span className="sr-only"> leads</span>
+        </span>
+      ) : null}
     </button>
   );
 }

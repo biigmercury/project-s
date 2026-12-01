@@ -1,12 +1,13 @@
-import { Bot, RotateCw, Trash2, UserRound } from "lucide-react";
-import type { Message } from "@/lib/api/types";
+import { RotateCw, Smartphone, Trash2, UserRound, Zap } from "lucide-react";
+import type { TimelineMessage } from "@/lib/api/types";
 import type { OutboxItem } from "@/features/conversations/use-conversation";
 import { formatFull, formatTime } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { DeliveryStateIndicator } from "./delivery-state";
+import { WhatsAppText } from "./whatsapp-text";
 
 interface MessageBubbleProps {
-  message: Message;
+  message: TimelineMessage;
   currentUserId: string;
   /** Shown for failed messages the current user is allowed to resend. */
   onRetry?: () => void;
@@ -15,22 +16,27 @@ interface MessageBubbleProps {
 
 export function MessageBubble({ message, currentUserId, onRetry, retrying }: MessageBubbleProps) {
   const inbound = message.direction === "INBOUND";
-  const human = message.author === "HUMAN";
-  const failed = message.deliveryState === "FAILED";
+  const auto = message.senderType === "AUTOMATION";
+  const failed = message.sendState === "FAILED";
+  // Staff who reply in the WhatsApp phone app show up as USER with no sender.
+  const fromPhone = message.senderType === "USER" && !message.sender;
   const authorLabel = inbound
     ? null
-    : human
-      ? message.sentBy?.id === currentUserId
-        ? "You"
-        : (message.sentBy?.name ?? "Staff")
-      : "AI assistant";
+    : auto
+      ? "Auto-reply"
+      : fromPhone
+        ? "Sent from the WhatsApp app"
+        : message.sender?.id === currentUserId
+          ? "You"
+          : (message.sender?.name ?? "Team");
+  const AuthorIcon = auto ? Zap : fromPhone ? Smartphone : UserRound;
 
   return (
     <div className={cn("flex", inbound ? "justify-start" : "justify-end")}>
       <div className={cn("flex max-w-[85%] flex-col gap-1 sm:max-w-[70%]", inbound ? "items-start" : "items-end")}>
         {authorLabel ? (
           <span className="inline-flex items-center gap-1 px-1 text-xs text-ink-subtle">
-            {human ? <UserRound className="size-3" aria-hidden /> : <Bot className="size-3" aria-hidden />}
+            <AuthorIcon className="size-3" aria-hidden />
             {authorLabel}
           </span>
         ) : null}
@@ -38,28 +44,31 @@ export function MessageBubble({ message, currentUserId, onRetry, retrying }: Mes
           className={cn(
             "rounded-2xl px-3.5 py-2 text-[13.5px] leading-relaxed break-words whitespace-pre-wrap",
             inbound && "rounded-bl-md bg-surface-3 text-ink",
-            // AI replies in soft lime (brand), staff replies in black, customers in grey.
-            !inbound && !human && "rounded-br-md bg-lime-soft text-ink ring-1 ring-inset ring-lime-strong/30",
-            !inbound && human && "rounded-br-md bg-ink text-canvas",
+            // Auto-replies in soft lime (brand), team replies in black, customers in grey.
+            !inbound && auto && "rounded-br-md bg-lime-soft text-ink ring-1 ring-inset ring-lime-strong/30",
+            !inbound && !auto && "rounded-br-md bg-ink text-canvas",
             failed && "ring-2 ring-danger",
           )}
         >
           <span className="sr-only">
             {inbound ? "Customer said: " : `${authorLabel} replied: `}
           </span>
-          {message.body}
+          <WhatsAppText text={message.text} />
+          {message.messageType !== "text" ? (
+            <span className="mt-1 block text-xs italic opacity-70">
+              {message.messageType} message: only text is supported for now
+            </span>
+          ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1 text-xs text-ink-subtle">
           <time dateTime={message.createdAt} title={formatFull(message.createdAt)}>
             {formatTime(message.createdAt)}
           </time>
-          {!inbound ? <DeliveryStateIndicator state={message.deliveryState} /> : null}
+          {!inbound ? <DeliveryStateIndicator state={message.sendState} /> : null}
         </div>
         {failed ? (
           <div className="flex flex-col items-end gap-1 px-1 text-right">
-            {message.failureReason ? (
-              <p className="text-xs text-danger-text">{message.failureReason}</p>
-            ) : null}
+            {message.error ? <p className="text-xs text-danger-text">{message.error}</p> : null}
             {onRetry ? (
               <button
                 type="button"

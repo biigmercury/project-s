@@ -5,17 +5,14 @@ import type { Lead } from "@/lib/api/types";
  * Row actions in the follow-up queue, as lead updates. Each returns the change
  * and the update that undoes it.
  *
- * ASSUMPTION (docs/api-contract.md §7): "Done" clears the due date. A lead in
- * the Follow-up status needs a due date, so it moves back to Engaged.
+ * ASSUMPTION (docs/api-contract.md): "Done" moves the lead back to Engaged; the
+ * backend clears the due date when a lead leaves Follow-up.
  */
 export function markFollowUpDone(lead: Lead): { change: UpdateLeadInput; undo: UpdateLeadInput } {
-  const change: UpdateLeadInput = { followUpDueAt: null };
-  const undo: UpdateLeadInput = { followUpDueAt: lead.followUpDueAt };
-  if (lead.status === "FOLLOW_UP") {
-    change.status = "ENGAGED";
-    undo.status = "FOLLOW_UP";
-  }
-  return { change, undo };
+  return {
+    change: { status: "ENGAGED" },
+    undo: { status: "FOLLOW_UP", followUpDueAt: lead.followUpDueAt },
+  };
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;

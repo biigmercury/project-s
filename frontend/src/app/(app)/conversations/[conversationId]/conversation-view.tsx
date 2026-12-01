@@ -2,25 +2,24 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft, MessageSquareOff } from "lucide-react";
 import { isApiError } from "@/lib/api/errors";
-import type { Message } from "@/lib/api/types";
-import { getCardTone } from "@/lib/domain/card-tone";
+import type { TimelineMessage } from "@/lib/api/types";
 import { isOptedOut } from "@/lib/domain/lead-status";
-import { displayLeadName, formatWaIdentifier } from "@/lib/format";
+import { displayLeadName, formatPhone } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { useCurrentUser, useWorkspace } from "@/lib/session/session-context";
 import {
+  useCloseConversation,
   useConversation,
-  useHandoffEvents,
-  useMessages,
-  useResumeAutomation,
+  useReopenConversation,
+  useResume,
   useRetryMessage,
   useSendMessage,
   useTakeOver,
 } from "@/features/conversations/use-conversation";
-import { useMembers, useUpdateLead } from "@/features/leads/use-leads";
+import { useDeleteLead, useMembers, useUpdateLead } from "@/features/leads/use-leads";
 import { Avatar } from "@/components/ui/avatar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/states";
@@ -71,44 +70,53 @@ export function ConversationView() {
 }
 
 function ConversationLoaded({ conversationId }: { conversationId: string }) {
+  const router = useRouter();
   const user = useCurrentUser();
   const { can } = useWorkspace();
   const [mobileTab, setMobileTab] = useState<"chat" | "details">("chat");
 
   const detail = useConversation(conversationId);
-  const messages = useMessages(conversationId);
-  const events = useHandoffEvents(conversationId);
   const members = useMembers();
   const takeOver = useTakeOver(conversationId);
-  const resume = useResumeAutomation(conversationId);
+  const resume = useResume(conversationId);
+  const close = useCloseConversation(conversationId);
+  const reopen = useReopenConversation(conversationId);
   const retryMessage = useRetryMessage(conversationId);
+  const deleteLead = useDeleteLead();
   const { outbox, send, retry, discard } = useSendMessage(conversationId);
 
   // ConversationView only renders this once detail has loaded.
-  const { conversation, lead } = detail.data!;
+  const conversation = detail.data!;
+  const { lead } = conversation;
   const updateLead = useUpdateLead(lead.id);
 
-  const tone = getCardTone(lead, conversation);
   const name = displayLeadName(lead);
-  const isMine = conversation.isAutomationPaused && conversation.pausedBy?.id === user.id;
+  const isMine = conversation.mode === "HUMAN" && conversation.takenOverBy?.id === user.id;
   const canReply = can("conversation:reply") && isMine;
+  const handlerName = conversation.takenOverBy?.name ?? "Someone, from the WhatsApp app,";
 
   const disabledReason = !can("conversation:reply")
     ? "You don't have permission to reply in this workspace."
-    : !conversation.isAutomationPaused
-      ? "The AI is replying automatically. Take over to reply yourself."
-      : conversation.pausedBy
-        ? `${conversation.pausedBy.name} is handling this conversation. Take over to reply.`
+    : conversation.mode === "AUTO"
+      ? "Auto-reply is on. Take over to reply yourself."
+      : conversation.mode === "HUMAN"
+        ? `${handlerName} is handling this conversation. Take over to reply.`
         : "This conversation is waiting for a person. Take over to reply.";
 
-  const canRetry = (message: Message) =>
-    message.deliveryState === "FAILED" &&
+  const canRetry = (message: TimelineMessage) =>
+    message.sendState === "FAILED" &&
     message.direction === "OUTBOUND" &&
-    message.author === "HUMAN" &&
-    message.sentBy?.id === user.id &&
+    message.senderType === "USER" &&
+    message.sender?.id === user.id &&
     canReply;
 
-  const lockError = takeOver.error ?? resume.error ?? retryMessage.error;
+  const actions = [takeOver, resume, close, reopen] as const;
+  const busy = takeOver.isPending ? "takeover" : resume.isPending ? "resume" : close.isPending ? "close" : reopen.isPending ? "reopen" : null;
+  const lockError = takeOver.error ?? resume.error ?? close.error ?? reopen.error ?? retryMessage.error;
+  const runAction = (action: (typeof actions)[number]) => {
+    actions.forEach((a) => a !== action && a.reset());
+    action.mutate();
+  };
 
   return (
     // Desktop: the name header sits above the chat only, so the details column
@@ -125,17 +133,17 @@ function ConversationLoaded({ conversationId }: { conversationId: string }) {
         <div className="min-w-0 flex-1">
           <h1 className="truncate font-display text-base leading-tight font-medium md:text-lg">{name}</h1>
           <p className="truncate text-xs text-ink-subtle">
-            {lead.name ? formatWaIdentifier(lead.waIdentifier) : (lead.source ?? "WhatsApp")}
+            {lead.name || lead.profileName ? formatPhone(lead.phone) : (lead.source ?? "WhatsApp")}
           </p>
         </div>
         <div className="hidden items-center gap-3 sm:flex">
           <ToneLabel
-            tone={tone}
+            state={conversation.state}
             handlerLabel={
-              conversation.pausedBy
-                ? conversation.pausedBy.id === user.id
+              conversation.takenOverBy
+                ? conversation.takenOverBy.id === user.id
                   ? "You're handling"
-                  : `${conversation.pausedBy.name.split(" ")[0]} is handling`
+                  : `${conversation.takenOverBy.name.split(" ")[0]} is handling`
                 : undefined
             }
           />
@@ -192,35 +200,22 @@ function ConversationLoaded({ conversationId }: { conversationId: string }) {
             conversation={conversation}
             currentUserId={user.id}
             canTakeOver={can("conversation:takeover")}
-            takingOver={takeOver.isPending}
-            resuming={resume.isPending}
+            busy={busy}
             error={lockError}
-            onTakeOver={() => {
-              resume.reset();
-              takeOver.mutate();
-            }}
-            onResume={() => {
-              takeOver.reset();
-              resume.mutate();
-            }}
+            onTakeOver={() => runAction(takeOver)}
+            onResume={() => runAction(resume)}
+            onClose={() => runAction(close)}
+            onReopen={() => runAction(reopen)}
           />
         </div>
 
-        {messages.isPending ? (
-          <TimelineSkeleton />
-        ) : messages.isError && !messages.data ? (
-          <div className="flex-1 p-4">
-            <ErrorState
-              title="Couldn't load messages"
-              error={messages.error}
-              onRetry={() => void messages.refetch()}
-              retrying={messages.isRefetching}
-            />
-          </div>
-        ) : (
+        {detail.isError ? (
+          <p role="alert" className="mx-3 rounded-xl bg-danger-soft px-3 py-2 text-xs text-danger-text">
+            Couldn&apos;t refresh. Showing the last loaded messages.
+          </p>
+        ) : null}
           <Timeline
-            messages={messages.data ?? []}
-            events={events.data ?? []}
+            items={conversation.timeline}
             outbox={outbox}
             currentUserId={user.id}
             canRetry={canRetry}
@@ -229,7 +224,6 @@ function ConversationLoaded({ conversationId }: { conversationId: string }) {
             onRetryOutbox={retry}
             onDiscardOutbox={discard}
           />
-        )}
 
         <ReplyComposer
           enabled={canReply}
@@ -237,15 +231,13 @@ function ConversationLoaded({ conversationId }: { conversationId: string }) {
           optedOut={isOptedOut(lead.status)}
           onSend={send}
           takeOver={
-            can("conversation:takeover") && !conversation.pausedBy
+            // Taking over from a teammate goes through the confirm step in the bar instead.
+            can("conversation:takeover") && conversation.mode !== "HUMAN"
               ? {
-                  label: conversation.isAutomationPaused ? "Take over" : "Pause AI & take over",
+                  label: conversation.mode === "AUTO" ? "Pause auto-reply & take over" : "Take over",
                   loading: takeOver.isPending,
-                  disabled: resume.isPending,
-                  onClick: () => {
-                    resume.reset();
-                    takeOver.mutate();
-                  },
+                  disabled: busy !== null,
+                  onClick: () => runAction(takeOver),
                 }
               : undefined
           }
@@ -270,6 +262,15 @@ function ConversationLoaded({ conversationId }: { conversationId: string }) {
           canEdit={can("lead:update")}
           saving={updateLead.isPending}
           onSave={(input) => updateLead.mutateAsync(input)}
+          deleting={deleteLead.isPending}
+          onDelete={
+            can("lead:delete")
+              ? async () => {
+                  await deleteLead.mutateAsync(lead.id);
+                  router.replace("/dashboard");
+                }
+              : undefined
+          }
         />
       </aside>
     </div>

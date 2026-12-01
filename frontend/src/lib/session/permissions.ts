@@ -1,8 +1,9 @@
 import type { Role } from "@/lib/api/types";
 
 /**
- * FR-01 role matrix. The UI hides or disables actions based on this map, but
- * the backend remains the authority and must enforce the same rules.
+ * FR-01 role matrix, matching the backend's checks (requireMember("OWNER") on
+ * reply/settings writes, lead deletion, WhatsApp actions and member changes).
+ * The UI hides or disables actions from this map; the backend stays the authority.
  */
 export type Permission =
   | "conversation:takeover"
@@ -10,13 +11,14 @@ export type Permission =
   | "lead:update"
   | "lead:export"
   | "followup:view"
-  | "business-context:view"
+  | "replies:view"
   | "insights:view"
-  | "business-context:edit"
+  | "settings:view"
+  | "replies:edit"
+  | "settings:edit"
   | "connection:manage"
   | "lead:delete"
-  | "members:manage"
-  | "workspace:settings";
+  | "members:manage";
 
 const STAFF_PERMISSIONS: ReadonlySet<Permission> = new Set<Permission>([
   "conversation:takeover",
@@ -24,19 +26,19 @@ const STAFF_PERMISSIONS: ReadonlySet<Permission> = new Set<Permission>([
   "lead:update",
   "lead:export",
   "followup:view",
-  // Staff can read what the AI knows (to answer consistently), not change it.
-  "business-context:view",
+  // Staff can read the approved replies and settings (to answer consistently), not change them.
+  "replies:view",
+  "insights:view",
+  "settings:view",
 ]);
 
 const OWNER_PERMISSIONS: ReadonlySet<Permission> = new Set<Permission>([
   ...STAFF_PERMISSIONS,
-  // ASSUMPTION: business numbers (conversion, workload) are for owners.
-  "insights:view",
-  "business-context:edit",
+  "replies:edit",
+  "settings:edit",
   "connection:manage",
   "lead:delete",
   "members:manage",
-  "workspace:settings",
 ]);
 
 export function roleCan(role: Role, permission: Permission): boolean {

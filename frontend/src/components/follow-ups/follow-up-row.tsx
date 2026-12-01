@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { AlarmClock, AlertCircle, Check, ChevronRight, StickyNote, UserRound } from "lucide-react";
-import type { LeadListItem } from "@/lib/api/types";
-import { displayLeadName, formatFull, formatRelativeShort, formatTime, formatWaIdentifier } from "@/lib/format";
+import type { FollowUpItem } from "@/lib/api/types";
+import { displayLeadName, formatFull, formatPhone, formatRelativeShort, formatTime } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -18,7 +18,7 @@ function dueLabel(dueAt: string, group: FollowUpGroupKey): string {
 }
 
 interface FollowUpRowProps {
-  item: LeadListItem;
+  item: FollowUpItem;
   group: FollowUpGroupKey;
   currentUserId: string;
   /** Row actions; left out for people who can't edit leads. */
@@ -34,13 +34,14 @@ interface FollowUpRowProps {
  * the whole row; Done and Snooze sit above that link so they stay clickable.
  */
 export function FollowUpRow({ item, group, currentUserId, actions }: FollowUpRowProps) {
-  const { lead, conversation } = item;
+  const lead = item;
+  const conversationId = item.conversationId;
   const name = displayLeadName(lead);
   const overdue = group === "overdue";
-  const owner = lead.assignedUser
-    ? lead.assignedUser.id === currentUserId
+  const owner = lead.assignee
+    ? lead.assignee.id === currentUserId
       ? "You"
-      : lead.assignedUser.name
+      : lead.assignee.name
     : "Unassigned";
 
   const due = (
@@ -60,7 +61,7 @@ export function FollowUpRow({ item, group, currentUserId, actions }: FollowUpRow
     <span
       className={cn(
         "inline-flex items-center gap-1 text-xs",
-        lead.assignedUser ? "text-ink-subtle" : "text-warning",
+        lead.assignee ? "text-ink-subtle" : "text-warning",
       )}
     >
       <UserRound className="size-3.5" aria-hidden />
@@ -103,16 +104,16 @@ export function FollowUpRow({ item, group, currentUserId, actions }: FollowUpRow
       className={cn(
         "relative flex items-start gap-3 px-4 py-4 sm:px-5",
         overdue && "border-l-2 border-danger",
-        conversation && "transition-colors hover:bg-surface-3/60",
+        conversationId && "transition-colors hover:bg-surface-3/60",
       )}
     >
       <Avatar name={name} src={lead.avatarUrl} seed={lead.id} />
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <h3 className="truncate font-medium">
-            {conversation ? (
+            {conversationId ? (
               <Link
-                href={`/conversations/${conversation.id}`}
+                href={`/conversations/${conversationId}`}
                 prefetch={false}
                 className="rounded-sm after:absolute after:inset-0 after:content-['']"
               >
@@ -138,7 +139,9 @@ export function FollowUpRow({ item, group, currentUserId, actions }: FollowUpRow
           )}
         </p>
         <p className="text-xs text-ink-subtle">
-          {lead.name ? formatWaIdentifier(lead.waIdentifier) : (lead.source ?? "WhatsApp")}
+          {[lead.name || lead.profileName ? formatPhone(lead.phone) : null, lead.interests.join(", ") || null]
+            .filter(Boolean)
+            .join(" · ") || (lead.source ?? "WhatsApp")}
         </p>
         {/* Phones: due date, owner and actions under the note, so the name gets the full width */}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pt-1 sm:hidden">
@@ -152,7 +155,7 @@ export function FollowUpRow({ item, group, currentUserId, actions }: FollowUpRow
         {ownerLabel}
         {actionButtons ? <div className="pt-1">{actionButtons}</div> : null}
       </div>
-      {conversation ? (
+      {conversationId ? (
         <ChevronRight className="hidden size-4 shrink-0 self-center text-ink-subtle sm:block" aria-hidden />
       ) : null}
     </div>

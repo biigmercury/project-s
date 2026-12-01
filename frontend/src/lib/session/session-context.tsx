@@ -3,7 +3,7 @@
 import { createContext, use, useCallback, useMemo, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import type { CurrentUser, Membership, Role } from "@/lib/api/types";
+import type { BusinessMembership, CurrentUser, Role } from "@/lib/api/types";
 import { queryKeys } from "@/lib/query-keys";
 import { useLocalStorage } from "@/lib/use-local-storage";
 import { roleCan, type Permission } from "./permissions";
@@ -11,9 +11,8 @@ import { roleCan, type Permission } from "./permissions";
 /**
  * Session + active workspace.
  *
- * Today the session comes from `api.getSession()` (mock or GET /api/me).
- * When Auth.js is wired in, only this provider changes: screens keep using
- * `useCurrentUser()` and `useWorkspace()`.
+ * The session comes from `api.getSession()` (GET /auth/me, or the mock): the
+ * user plus every business they belong to, with their role in each.
  */
 
 interface Workspace {
@@ -24,7 +23,7 @@ interface Workspace {
 
 interface SessionContextValue {
   user: CurrentUser;
-  memberships: Membership[];
+  memberships: BusinessMembership[];
   workspace: Workspace;
   setActiveBusiness: (businessId: string) => void;
   can: (permission: Permission) => boolean;
@@ -59,14 +58,13 @@ export function useSessionState(): SessionState {
     if (session.isError) {
       return { status: "error", error: session.error, retry: () => void session.refetch() };
     }
-    const { user, memberships } = session.data;
-    const active =
-      memberships.find((m) => m.businessId === storedBusinessId) ?? memberships[0] ?? null;
+    const { user, businesses: memberships } = session.data;
+    const active = memberships.find((m) => m.id === storedBusinessId) ?? memberships[0] ?? null;
     if (!active) return { status: "no-workspace", user };
 
     const workspace: Workspace = {
-      businessId: active.businessId,
-      businessName: active.businessName,
+      businessId: active.id,
+      businessName: active.name,
       role: active.role,
     };
     return {

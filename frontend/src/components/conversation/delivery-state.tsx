@@ -1,5 +1,5 @@
 import { AlertCircle, Check, Clock } from "lucide-react";
-import type { DeliveryState } from "@/lib/api/types";
+import type { SendState } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
 
 /**
@@ -10,11 +10,11 @@ export function DeliveryStateIndicator({
   state,
   className,
 }: {
-  state: DeliveryState | "SENDING_LOCAL" | "FAILED_LOCAL";
+  state: SendState | "SENDING_LOCAL" | "FAILED_LOCAL";
   className?: string;
 }) {
   switch (state) {
-    case "QUEUED":
+    case "PENDING":
     case "SENDING_LOCAL":
       return (
         <span className={cn("inline-flex items-center gap-1", className)}>

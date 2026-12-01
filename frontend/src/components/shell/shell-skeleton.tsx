@@ -38,7 +38,7 @@ export function ShellSkeleton({ label }: { label: string }) {
             <ListBlocks />
           ) : pathname.startsWith("/insights") ? (
             <InsightsBlocks />
-          ) : pathname.startsWith("/ai-settings") ? (
+          ) : pathname.startsWith("/settings") || pathname.startsWith("/replies") ? (
             <FormBlocks />
           ) : (
             <DashboardBlocks />

@@ -46,8 +46,8 @@ export function WorkspaceSwitcher() {
           className="glass h-10 w-full max-w-[60vw] min-w-0 cursor-pointer appearance-none truncate rounded-full pr-9 pl-9 text-sm font-medium text-ink sm:max-w-xs"
         >
           {memberships.map((m) => (
-            <option key={m.businessId} value={m.businessId}>
-              {m.businessName}
+            <option key={m.id} value={m.id}>
+              {m.name}
             </option>
           ))}
         </select>

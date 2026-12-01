@@ -1,24 +1,24 @@
 "use client";
 
 import { useLayoutEffect, useRef, type ReactNode } from "react";
-import { Bot, Hand, Play, Siren } from "lucide-react";
-import type { HandoffEvent, Message } from "@/lib/api/types";
+import { Archive, ArchiveRestore, BellOff, Hand, Play, Siren, Tag, UserRound } from "lucide-react";
+import type { TimelineEvent, TimelineItem, TimelineMessage } from "@/lib/api/types";
 import type { OutboxItem } from "@/features/conversations/use-conversation";
-import { HANDOFF_REASON_LABEL } from "@/lib/domain/card-tone";
+import { LEAD_STATUS_SHORT_LABEL, isLeadStatus } from "@/lib/domain/lead-status";
 import { formatDayHeading, formatTime, isSameDay } from "@/lib/format";
 import { MessageBubble, OutboxBubble } from "./message-bubble";
 
 type Entry =
-  | { kind: "message"; at: string; key: string; message: Message }
-  | { kind: "event"; at: string; key: string; event: HandoffEvent }
+  | { kind: "message"; at: string; key: string; message: TimelineMessage }
+  | { kind: "event"; at: string; key: string; event: TimelineEvent }
   | { kind: "outbox"; at: string; key: string; item: OutboxItem };
 
 interface TimelineProps {
-  messages: Message[];
-  events: HandoffEvent[];
+  /** GET /conversations/:id timeline: messages and events, oldest first. */
+  items: TimelineItem[];
   outbox: OutboxItem[];
   currentUserId: string;
-  canRetry: (message: Message) => boolean;
+  canRetry: (message: TimelineMessage) => boolean;
   onRetryMessage: (messageId: string) => void;
   retryingMessageId: string | null;
   onRetryOutbox: (clientMessageId: string) => void;
@@ -35,8 +35,7 @@ const KIND_ORDER: Record<Entry["kind"], number> = { message: 0, event: 1, outbox
  * arrive unless the user has scrolled up to read history.
  */
 export function Timeline({
-  messages,
-  events,
+  items,
   outbox,
   currentUserId,
   canRetry,
@@ -49,16 +48,19 @@ export function Timeline({
   const stickToBottom = useRef(true);
 
   const entries: Entry[] = [
-    ...messages.map((m): Entry => ({ kind: "message", at: m.createdAt, key: m.id, message: m })),
-    ...events.map((e): Entry => ({ kind: "event", at: e.createdAt, key: e.id, event: e })),
-    ...outbox.map((o): Entry => ({ kind: "outbox", at: o.createdAt, key: o.clientMessageId, item: o })),
+    ...items.map((i): Entry =>
+      i.kind === "message"
+        ? { kind: "message", at: i.createdAt, key: i.id, message: i }
+        : { kind: "event", at: i.createdAt, key: i.id, event: i },
+    ),
+    ...outbox.map((o): Entry => ({ kind: "outbox", at: o.createdAt, key: o.localId, item: o })),
   ].sort((a, b) => a.at.localeCompare(b.at) || KIND_ORDER[a.kind] - KIND_ORDER[b.kind]);
 
   // Re-stick when the last entry changes OR grows (e.g. a send turns into "Not sent" + Retry).
   const last = entries.at(-1);
   const lastSignature = last
     ? `${entries.length}:${last.key}:${
-        last.kind === "message" ? last.message.deliveryState : last.kind === "outbox" ? last.item.state : ""
+        last.kind === "message" ? last.message.sendState : last.kind === "outbox" ? last.item.state : ""
       }`
     : "";
 
@@ -93,8 +95,8 @@ export function Timeline({
         ) : (
           <OutboxBubble
             item={entry.item}
-            onRetry={() => onRetryOutbox(entry.item.clientMessageId)}
-            onDiscard={() => onDiscardOutbox(entry.item.clientMessageId)}
+            onRetry={() => onRetryOutbox(entry.item.localId)}
+            onDiscard={() => onDiscardOutbox(entry.item.localId)}
           />
         )}
       </li>,
@@ -123,25 +125,54 @@ export function Timeline({
   );
 }
 
-function EventRow({ event, currentUserId }: { event: HandoffEvent; currentUserId: string }) {
+/** "ENGAGED -> FOLLOW_UP" → "Engaged → Follow-up". */
+function statusChange(detail: string | null): string | null {
+  const parts = detail?.split(/\s*->\s*/);
+  if (!parts || parts.length !== 2) return detail;
+  const label = (s: string) => (isLeadStatus(s) ? LEAD_STATUS_SHORT_LABEL[s] : s);
+  return `${label(parts[0]!)} → ${label(parts[1]!)}`;
+}
+
+function EventRow({ event, currentUserId }: { event: TimelineEvent; currentUserId: string }) {
   const actor = event.actor ? (event.actor.id === currentUserId ? "You" : event.actor.name) : null;
   let icon: ReactNode;
   let text: string;
   let tone = "bg-surface-3 text-ink-muted";
 
-  switch (event.action) {
-    case "AI_HANDOFF":
+  switch (event.type) {
+    case "HANDOFF_REQUESTED":
       icon = <Siren className="size-3.5" aria-hidden />;
-      text = `AI paused and asked for a person${event.reason ? ` · ${HANDOFF_REASON_LABEL[event.reason]}` : ""}`;
+      text = `Auto-reply paused: needs a person${event.detail ? ` · ${event.detail}` : ""}`;
       tone = "bg-danger-soft text-danger-text";
       break;
-    case "TAKEOVER":
+    case "TAKEN_OVER":
       icon = <Hand className="size-3.5" aria-hidden />;
-      text = `${actor ?? "Someone"} took over · AI paused`;
+      text = `${actor ?? "Someone"} took over${event.detail ? ` · ${event.detail}` : ""} · auto-reply paused`;
       break;
-    case "RESUME":
-      icon = actor ? <Play className="size-3.5" aria-hidden /> : <Bot className="size-3.5" aria-hidden />;
-      text = `${actor ?? "System"} resumed AI replies`;
+    case "RESUMED":
+      icon = <Play className="size-3.5" aria-hidden />;
+      text = `${actor ?? "The system"} resumed auto-reply`;
+      break;
+    case "CLOSED":
+      icon = <Archive className="size-3.5" aria-hidden />;
+      text = `${actor ?? "The system"} closed the conversation`;
+      break;
+    case "REOPENED":
+      icon = <ArchiveRestore className="size-3.5" aria-hidden />;
+      text = `${actor ?? "The system"} reopened the conversation`;
+      break;
+    case "STATUS_CHANGED":
+      icon = <Tag className="size-3.5" aria-hidden />;
+      text = `${actor ?? "The system"} changed the status: ${statusChange(event.detail)}`;
+      break;
+    case "ASSIGNED":
+      icon = <UserRound className="size-3.5" aria-hidden />;
+      text = `${actor ?? "The system"} assigned the lead to ${event.detail ?? "someone"}`;
+      break;
+    case "OPTED_OUT":
+      icon = <BellOff className="size-3.5" aria-hidden />;
+      text = `Customer opted out${event.detail ? ` · ${event.detail}` : ""}. No more automated replies`;
+      tone = "bg-warning-soft text-warning";
       break;
   }
 

@@ -1,23 +1,20 @@
-/** WhatsApp's text message limit. */
-export const MAX_MESSAGE_LENGTH = 4096;
-/** ASSUMPTION: lead notes limit, to be confirmed against the Prisma column. */
-export const MAX_NOTES_LENGTH = 2000;
-/** ASSUMPTION: lead display-name limit. */
-export const MAX_LEAD_NAME_LENGTH = 80;
+/** Backend limits (backend/src/api routes, zod schemas). */
 
-/** ASSUMPTION: AI settings limits (keeps the AI prompt a sensible size). */
-export const AI_CONTEXT_LIMITS = {
-  about: 1000,
-  catalogItems: 50,
-  itemName: 80,
-  itemPrice: 30,
-  itemDetails: 300,
-  faqs: 30,
-  question: 200,
-  answer: 1000,
-  hours: 300,
-  deliveryAndPayment: 1000,
-  greeting: 300,
-  handoffTopics: 20,
-  handoffTopic: 40,
+/** POST /conversations/:id/messages: text 1–4000 characters. */
+export const MAX_MESSAGE_LENGTH = 4000;
+/** PATCH /leads/:id */
+export const MAX_NOTES_LENGTH = 5000;
+export const MAX_LEAD_NAME_LENGTH = 120;
+export const MAX_LEAD_SOURCE_LENGTH = 120;
+
+/** Reply library (POST/PATCH /replies). */
+export const REPLY_LIMITS = {
+  title: 120,
+  body: 4000,
+  menuLabel: 60,
+  keyword: 60,
+  keywords: 50,
 } as const;
+
+/** Settings messages (welcome menu intro, hand-off, after-hours). */
+export const MAX_SETTINGS_MESSAGE_LENGTH = 1000;

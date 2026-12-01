@@ -1,380 +1,565 @@
 import type {
-  BusinessContext,
-  Conversation,
-  HandoffEvent,
-  HandoffReason,
-  Lead,
+  AutomationMode,
+  BusinessSettings,
+  ConnectionStatus,
+  Direction,
+  EventType,
   LeadStatus,
-  Message,
   Role,
-  UserSummary,
+  SendState,
+  SenderType,
 } from "../types";
 
 /**
- * Mock tenants, users and conversations for local development and demos.
- * Two businesses exist so tenant isolation (FR-02) can be exercised in the UI.
- * All names and numbers are fictional.
+ * Mock data for local development and demos, shaped like the backend's tables.
+ * Skillboost is the pilot workspace (the founder's course replies, sent exactly
+ * as written); "Isolation Test Business" mirrors the backend seed's second
+ * tenant for checking data isolation. People and numbers are fictional.
  */
 
-export interface MockUser extends UserSummary {
-  email: string;
-}
-
-export interface MockBusiness {
+export interface MockUser {
   id: string;
   name: string;
+  email: string;
+  /** Mock only: every demo account uses DEMO_PASSWORD. */
+  password: string;
 }
 
-export interface MockMembership {
-  userId: string;
+export const DEMO_PASSWORD = "skillboost1";
+
+export interface LeadRow {
+  id: string;
   businessId: string;
-  role: Role;
+  name: string | null;
+  profileName: string | null;
+  phone: string | null;
+  source: string | null;
+  status: LeadStatus;
+  statusSetById: string | null;
+  statusSetByAutomation: boolean;
+  statusSetAt: string | null;
+  assigneeId: string | null;
+  followUpDueAt: string | null;
+  notes: string | null;
+  interests: string[];
+  firstContactAt: string;
+  lastMessageAt: string | null;
+  /** Frontend-only demo photo (the backend has no photo field yet). */
+  avatarUrl: string | null;
+}
+
+export interface ConversationRow {
+  id: string;
+  businessId: string;
+  leadId: string;
+  mode: AutomationMode;
+  handoffReason: string | null;
+  modeChangedAt: string | null;
+  takenOverById: string | null;
+  closedAt: string | null;
+  lastMessageAt: string | null;
+}
+
+export interface MessageRow {
+  id: string;
+  businessId: string;
+  conversationId: string;
+  direction: Direction;
+  senderType: SenderType;
+  sentById: string | null;
+  text: string;
+  messageType: string;
+  sendState: SendState;
+  error: string | null;
+  createdAt: string;
+}
+
+export interface EventRow {
+  id: string;
+  conversationId: string;
+  type: EventType;
+  actorId: string | null;
+  detail: string | null;
+  createdAt: string;
+}
+
+export interface ReplyRow {
+  id: string;
+  businessId: string;
+  title: string;
+  body: string;
+  menuLabel: string;
+  menuOrder: number;
+  priority: number;
+  active: boolean;
+  keywords: string[];
+  updatedAt: string;
+}
+
+export interface ReplyLogRow {
+  id: string;
+  businessId: string;
+  conversationId: string;
+  messageId: string | null;
+  kind: "REPLY" | "MENU" | "HANDOFF" | "AFTER_HOURS";
+  replyId: string | null;
+  unmatched: boolean;
+  createdAt: string;
+}
+
+export interface ConnectionRow {
+  businessId: string;
+  status: ConnectionStatus;
+  phone: string | null;
+  connectedAt: string | null;
+  lastError: string | null;
 }
 
 export interface MockDb {
   users: MockUser[];
-  businesses: MockBusiness[];
-  memberships: MockMembership[];
-  leads: Lead[];
-  conversations: Conversation[];
-  messages: Message[];
-  handoffEvents: HandoffEvent[];
-  businessContexts: BusinessContext[];
+  businesses: { id: string; name: string; slug: string }[];
+  memberships: { userId: string; businessId: string; role: Role; createdAt: string }[];
+  leads: LeadRow[];
+  conversations: ConversationRow[];
+  messages: MessageRow[];
+  events: EventRow[];
+  replies: ReplyRow[];
+  replyLogs: ReplyLogRow[];
+  settings: BusinessSettings[];
+  connections: ConnectionRow[];
 }
 
 export const USERS = {
-  amara: { id: "usr_amara", name: "Amara Okafor", email: "amara@example.com" },
-  tunde: { id: "usr_tunde", name: "Tunde Bello", email: "tunde@example.com" },
-  chidi: { id: "usr_chidi", name: "Chidi Eze", email: "chidi@example.com" },
+  amara: { id: "usr_amara", name: "Amara Okafor", email: "amara@example.com", password: DEMO_PASSWORD },
+  tunde: { id: "usr_tunde", name: "Tunde Bello", email: "tunde@example.com", password: DEMO_PASSWORD },
+  chidi: { id: "usr_chidi", name: "Chidi Eze", email: "chidi@example.com", password: DEMO_PASSWORD },
 } satisfies Record<string, MockUser>;
 
-const summary = (user: MockUser): UserSummary => ({ id: user.id, name: user.name });
+export const BIZ_SKILLBOOST = "biz_skillboost";
+export const BIZ_ISOLATION = "biz_isolation";
 
-const BIZ_GLOW = "biz_glow";
-const BIZ_KOLA = "biz_kola";
-
-interface MessageSpec {
-  from: "customer" | "ai" | "human";
-  body: string;
-  minutesAgo: number;
-  by?: MockUser;
-  failed?: string;
+/** Backend schema defaults (prisma BusinessSettings). */
+export function defaultSettings(businessId: string, updatedAt: string): BusinessSettings {
+  const weekday = { open: "09:00", close: "17:00" };
+  return {
+    businessId,
+    autoReplyEnabled: true,
+    welcomeMenuIntro: "Hi, thanks for reaching out. Reply with a number to learn more:",
+    handoffMessage: "Thanks for your message. A member of our team will get back to you shortly.",
+    handoffKeywords: ["agent", "human", "person", "speak to someone", "customer care", "payment", "i have paid", "i've paid", "refund"],
+    optOutKeywords: ["stop", "unsubscribe"],
+    greetingKeywords: ["hi", "hello", "hey", "good morning", "good afternoon", "good evening"],
+    replyCooldownMinutes: 60,
+    groupingDelaySeconds: 5,
+    maxRepliesPerMessage: 3,
+    messageRetentionDays: 90,
+    businessHoursEnabled: false,
+    timezone: "Africa/Lagos",
+    businessHours: { mon: weekday, tue: weekday, wed: weekday, thu: weekday, fri: weekday, sat: null, sun: null },
+    afterHoursMode: "REPLIES_CONTINUE",
+    afterHoursMessage: "Thanks for your message. We're currently closed and will get back to you during business hours.",
+    sourceRules: [
+      { phrase: "instagram", source: "Instagram" },
+      { phrase: "saw your ad", source: "Facebook ad" },
+    ],
+    updatedAt,
+  };
 }
+
+// ---------------------------------------------------------------------------
+// Skillboost reply library: the founder's text, exactly as written
+// (backend/prisma/seed-data/skillboost.ts).
+// ---------------------------------------------------------------------------
+
+interface ReplySpec {
+  key: string;
+  title: string;
+  menuLabel: string;
+  keywords: string[];
+  body: string;
+}
+
+const SKILLBOOST_REPLIES: ReplySpec[] = [
+  {
+    key: "data",
+    title: "Data Analytics Training",
+    menuLabel: "Data Analytics",
+    keywords: ["data analytics", "data analysis", "data analyst", "analytics", "power bi", "powerbi"],
+    body: `*Hi, thanks for your interest in our Data Analytics Training.*
+
+*Duration:* 6 Weeks
+
+*Cost: N70,000*
+
+*Bonus:* 2 Foreign Internships + Mentorship + Free Unlimited Internet + Job Links, etc.
+
+*Tools You’ll Learn:* Excel, PowerBi and AI
+
+*Link to Learn More and Register:*
+https://skillboostafrica.com/data`,
+  },
+  {
+    key: "cybersecurity",
+    title: "Cybersecurity Training",
+    menuLabel: "Cybersecurity",
+    keywords: ["cybersecurity", "cyber security", "cyber", "ethical hacking", "hacking"],
+    body: `*Hi, thanks for your interest in our Cybersecurity Training.*
+
+*Duration:* 10 Weeks
+
+*Cost: N150,000*
+
+*Bonus:* 3 Foreign Internships + Mentorship + Free Unlimited Internet + Job Links, etc.
+
+*Link to Learn More and Register:*
+https://skillboostafrica.com/cybersecurity`,
+  },
+  {
+    key: "ai-automation",
+    title: "AI Automation Training",
+    menuLabel: "AI Automation",
+    keywords: ["ai automation", "automation", "n8n", "make com"],
+    body: `*Hi, thanks for your interest in our AI Automation Training.*
+
+*Duration:* 6 Weeks
+
+*Cost: N100,000*
+
+*Bonus:* 2 Internships + Mentorship + Free Unlimited Internet + Job Links, etc.
+
+*Tools You’ll Learn:* N8N and Make
+
+*Link to Learn More and Register:*
+https://skillboostafrica.com/ai-automation`,
+  },
+  {
+    key: "web",
+    title: "Web Development Training",
+    menuLabel: "Web Development",
+    keywords: ["web development", "web developer", "web dev", "website", "frontend", "front end", "web design"],
+    body: `*Hi, thanks for your interest in our Web Development Training.*
+
+*Duration:* 10 Weeks
+
+*Cost: N100,000*
+
+*Bonus:* 2 Foreign Internships + Mentorship + Free Unlimited Internet + Job Links, etc.
+
+*Link to Learn More and Register:*
+https://skillboostafrica.com/fed`,
+  },
+  {
+    key: "basic-computer",
+    title: "Basic Computer Training",
+    menuLabel: "Basic Computer Training",
+    keywords: [
+      "basic computer",
+      "computer training",
+      "computer appreciation",
+      "computer basics",
+      "computer course",
+      "ms word",
+      "microsoft word",
+      "typing",
+    ],
+    body: `*Hi, thanks for your interest in our Basic Computer Training Course. The duration of the training is 2 weeks.*
+
+*Fee:* N25,000
+
+*Tools you will Learn:* Microsoft Word, Excel, PowerPoint, Internet, AI and Typing.
+
+*Click Here To REGISTER:* https://skillboostafrica.com/ca`,
+  },
+];
+
+const ISOLATION_REPLIES: ReplySpec[] = [
+  {
+    key: "hours",
+    title: "Opening Hours",
+    menuLabel: "Opening hours",
+    keywords: ["opening hours", "open"],
+    body: "We are open Monday to Friday, 9am to 5pm.",
+  },
+];
+
+// ---------------------------------------------------------------------------
+// Conversations
+// ---------------------------------------------------------------------------
+
+type Step =
+  | { customer: string; at: number }
+  | { reply: string; at: number; failed?: string } // auto-reply from the library (by key)
+  | { menu: true; at: number; unmatched?: boolean }
+  | { handoff: string; at: number; unmatched?: boolean } // reason; the handoff message is sent
+  | { staff: string; by: MockUser; at: number }
+  | { event: EventType; by?: MockUser; detail?: string; at: number };
 
 interface LeadSpec {
   key: string;
   businessId: string;
   name: string | null;
-  waIdentifier: string;
+  profileName: string | null;
+  phone: string;
+  photo?: string;
+  source?: string;
   status: LeadStatus;
-  assigned?: MockUser;
+  statusSetBy?: MockUser | "automation";
+  assignee?: MockUser;
   followUpInMinutes?: number;
   notes?: string;
-  source?: string;
-  statusChangedBy?: MockUser;
-  createdMinutesAgo: number;
-  pause?: { by: MockUser | null; reason: HandoffReason; minutesAgo: number };
-  resumed?: { by: MockUser; minutesAgo: number };
-  messages: MessageSpec[];
+  /** Final automation state. */
+  mode?: AutomationMode;
+  takenOverBy?: MockUser;
+  closed?: boolean;
+  steps: Step[];
 }
+
+const { amara, tunde } = USERS;
+const H = 60;
+const D = 24 * H;
 
 const LEADS: LeadSpec[] = [
   {
     key: "ifeoma",
-    businessId: BIZ_GLOW,
+    businessId: BIZ_SKILLBOOST,
     name: "Ifeoma Nwosu",
-    waIdentifier: "2348030000101",
+    profileName: "Ifeoma",
+    phone: "2348030000101",
+    photo: "ifeoma",
+    source: "Instagram",
     status: "ENGAGED",
-    createdMinutesAgo: 95,
-    source: "Instagram bio link",
-    pause: { by: null, reason: "PAYMENT", minutesAgo: 6 },
-    messages: [
-      { from: "customer", body: "Hello! Is the vitamin C serum still available?", minutesAgo: 14 },
-      {
-        from: "ai",
-        body: "Hi Ifeoma! Yes, the Vitamin C Glow Serum (30ml) is in stock at ₦18,500. Would you like to place an order?",
-        minutesAgo: 13,
-      },
-      {
-        from: "customer",
-        body: "Yes please. Can I pay half now and the rest on delivery?",
-        minutesAgo: 7,
-      },
-      {
-        from: "ai",
-        body: "Thanks for asking! A member of our team will confirm payment options for you shortly.",
-        minutesAgo: 6,
-      },
+    mode: "NEEDS_PERSON",
+    steps: [
+      { customer: "Hello! Can I get more info on your Data Analytics Training? How Do I Register?", at: 52 },
+      { reply: "data", at: 52 },
+      { customer: "I have paid for the data analytics class. How do I confirm my spot?", at: 9 },
+      { handoff: 'Asked about "i have paid"', at: 9 },
     ],
   },
   {
     key: "kemi",
-    businessId: BIZ_GLOW,
+    businessId: BIZ_SKILLBOOST,
     name: "Kemi Lawal",
-    waIdentifier: "2348030000102",
-    status: "CONVERTED",
-    statusChangedBy: USERS.tunde,
-    assigned: USERS.tunde,
-    createdMinutesAgo: 60 * 24 * 6,
-    source: "WhatsApp link",
-    pause: { by: null, reason: "SENSITIVE_TOPIC", minutesAgo: 22 },
-    messages: [
-      { from: "customer", body: "I bought the night cream last week.", minutesAgo: 25 },
-      {
-        from: "customer",
-        body: "My skin got a bit red and itchy after using it. Is that normal?",
-        minutesAgo: 24,
-      },
-      {
-        from: "ai",
-        body: "I'm sorry to hear that. A member of our team will get back to you shortly to help.",
-        minutesAgo: 22,
-      },
+    profileName: "Kemz",
+    phone: "2348030000102",
+    photo: "kemi",
+    status: "ENGAGED",
+    assignee: tunde,
+    mode: "NEEDS_PERSON",
+    steps: [
+      { customer: "Good evening, I want to learn cyber security", at: 3 * H },
+      { reply: "cybersecurity", at: 3 * H },
+      { customer: "Are there weekend classes? I'd like to speak to someone please", at: 24 },
+      { handoff: 'Asked about "speak to someone"', at: 24 },
     ],
   },
   {
     key: "yusuf",
-    businessId: BIZ_GLOW,
+    businessId: BIZ_SKILLBOOST,
     name: "Yusuf Danladi",
-    waIdentifier: "2348030000103",
-    status: "ENGAGED",
-    assigned: USERS.tunde,
-    followUpInMinutes: 60 * 3,
-    notes: "Quote 20 Clear Skin Bundles for wedding guests (wedding on 14 Dec).",
-    createdMinutesAgo: 300,
+    profileName: "Yusuf D",
+    phone: "2348030000103",
+    photo: "yusuf",
     source: "Facebook ad",
-    pause: { by: USERS.tunde, reason: "MANUAL", minutesAgo: 40 },
-    messages: [
-      { from: "customer", body: "Do you have a bundle for oily skin?", minutesAgo: 70 },
-      {
-        from: "ai",
-        body: "We do! The Clear Skin Bundle includes a gel cleanser, toner and oil-free moisturiser for ₦32,000.",
-        minutesAgo: 69,
-      },
-      { from: "customer", body: "Can I get it for my wedding guests? About 20 sets.", minutesAgo: 45 },
-      {
-        from: "human",
-        by: USERS.tunde,
-        body: "Hi Yusuf, Tunde here. Congratulations! For 20 sets we can do a special price. When is the wedding?",
-        minutesAgo: 38,
-      },
-      { from: "customer", body: "December 14th", minutesAgo: 35 },
+    status: "FOLLOW_UP",
+    statusSetBy: tunde,
+    assignee: tunde,
+    followUpInMinutes: 4 * H,
+    notes: "Wants to pay for Web Development in two instalments. Confirm with Amara and call back.",
+    mode: "HUMAN",
+    takenOverBy: tunde,
+    steps: [
+      { customer: "I saw your ad. How much is the web development course?", at: 5 * H },
+      { reply: "web", at: 5 * H },
+      { customer: "Can I pay half now and half later? I'd like to talk to a person about it", at: 4 * H + 30 },
+      { handoff: 'Asked about "person"', at: 4 * H + 30 },
+      { event: "TAKEN_OVER", by: tunde, at: 4 * H + 10 },
+      { staff: "Hi Yusuf, Tunde here. Let me confirm the instalment plan and get back to you today.", by: tunde, at: 4 * H + 5 },
+      { event: "STATUS_CHANGED", by: tunde, detail: "ENGAGED -> FOLLOW_UP", at: 4 * H },
+      { customer: "Okay, thank you", at: 4 * H - 5 },
     ],
   },
   {
     key: "ngozi",
-    businessId: BIZ_GLOW,
+    businessId: BIZ_SKILLBOOST,
     name: "Ngozi Adeyemi",
-    waIdentifier: "2348030000104",
+    profileName: "Ngozi A.",
+    phone: "2348030000104",
+    photo: "ngozi",
     status: "ENGAGED",
-    createdMinutesAgo: 50,
-    source: "Instagram bio link",
-    messages: [
-      { from: "customer", body: "What time do you close today?", minutesAgo: 12 },
-      {
-        from: "ai",
-        body: "We're open until 7pm today (Monday to Saturday, 9am–7pm). Is there anything I can help you with?",
-        minutesAgo: 12,
-      },
-      { from: "customer", body: "Which sunscreen is best for dark skin?", minutesAgo: 3 },
-      {
-        from: "ai",
-        body: "Our Invisible Shield SPF 50 is made for melanin-rich skin and leaves no white cast. It's ₦12,000.",
-        minutesAgo: 2,
-      },
+    steps: [
+      { customer: "Hi", at: 70 },
+      { menu: true, at: 70 },
+      { customer: "3", at: 66 },
+      { reply: "ai-automation", at: 66 },
     ],
   },
   {
     key: "anon",
-    businessId: BIZ_GLOW,
+    businessId: BIZ_SKILLBOOST,
     name: null,
-    waIdentifier: "2348030000105",
+    profileName: null,
+    phone: "2348030000105",
     status: "NEW",
-    createdMinutesAgo: 30,
-    source: "WhatsApp link",
-    messages: [
-      { from: "customer", body: "Hi, do you deliver to Abuja?", minutesAgo: 30 },
-      {
-        from: "ai",
-        body: "Hi! Yes, we deliver to Abuja in 2–4 working days. Delivery is ₦3,500.",
-        minutesAgo: 29,
-      },
+    steps: [
+      { customer: "How much is the basic computer course?", at: 2 * H },
+      { reply: "basic-computer", at: 2 * H },
     ],
   },
   {
     key: "emeka",
-    businessId: BIZ_GLOW,
+    businessId: BIZ_SKILLBOOST,
     name: "Emeka Obi",
-    waIdentifier: "2348030000106",
+    profileName: "Emeka",
+    phone: "2348030000106",
+    photo: "emeka",
     status: "FOLLOW_UP",
-    assigned: USERS.amara,
-    followUpInMinutes: 60 * 26,
-    notes: "Wants a gift set for his mum's birthday. Send options once new stock arrives.",
-    createdMinutesAgo: 60 * 30,
-    source: "Referral",
-    messages: [
-      { from: "customer", body: "Do you have gift sets?", minutesAgo: 60 * 29 },
-      {
-        from: "ai",
-        body: "Our gift sets are restocking this week. Can we message you when they're back?",
-        minutesAgo: 60 * 29,
-      },
-      { from: "customer", body: "Yes please", minutesAgo: 60 * 28 },
+    statusSetBy: amara,
+    assignee: amara,
+    followUpInMinutes: D + 2 * H,
+    notes: "Interested in both AI Automation and Web Development. Send the combined price.",
+    steps: [
+      { customer: "Do you teach n8n automation and also web dev?", at: D + 3 * H },
+      { reply: "ai-automation", at: D + 3 * H },
+      { reply: "web", at: D + 3 * H },
+      { event: "STATUS_CHANGED", by: amara, detail: "ENGAGED -> FOLLOW_UP", at: D + 2 * H },
     ],
   },
   {
     key: "funke",
-    businessId: BIZ_GLOW,
+    businessId: BIZ_SKILLBOOST,
     name: "Funke Adebayo",
-    waIdentifier: "2348030000107",
+    profileName: "Funke",
+    phone: "2348030000107",
+    photo: "funke",
     status: "FOLLOW_UP",
-    assigned: USERS.tunde,
-    followUpInMinutes: -60 * 20,
-    notes: "Asked to be reminded on payday.",
-    createdMinutesAgo: 60 * 24 * 3,
-    source: "Instagram bio link",
-    messages: [
-      { from: "customer", body: "I'll order the full routine at month end", minutesAgo: 60 * 24 * 3 },
-      {
-        from: "ai",
-        body: "Sounds great, Funke! We'll be here when you're ready.",
-        minutesAgo: 60 * 24 * 3,
-      },
+    statusSetBy: tunde,
+    assignee: tunde,
+    followUpInMinutes: -(D + 3 * H), // due yesterday: overdue
+    notes: "Asked to be reminded when the next Data Analytics cohort starts.",
+    steps: [
+      { customer: "When does the next data analysis class start?", at: 3 * D },
+      { reply: "data", at: 3 * D },
+      { event: "STATUS_CHANGED", by: tunde, detail: "ENGAGED -> FOLLOW_UP", at: 3 * D - 30 },
     ],
   },
   {
     key: "seyi",
-    businessId: BIZ_GLOW,
+    businessId: BIZ_SKILLBOOST,
     name: "Seyi Ogunleye",
-    waIdentifier: "2348030000108",
+    profileName: "Seyi",
+    phone: "2348030000108",
+    photo: "seyi",
     status: "NEW",
-    followUpInMinutes: 60 * 24 * 4,
-    notes: "Resend the toner price once WhatsApp reconnects.",
-    createdMinutesAgo: 18,
-    source: "WhatsApp link",
-    messages: [
-      { from: "customer", body: "How much is the toner?", minutesAgo: 18 },
-      {
-        from: "ai",
-        body: "Our Balancing Rose Toner is ₦9,500 for 200ml.",
-        minutesAgo: 17,
-        failed: "WhatsApp connection dropped before the message was sent.",
-      },
+    steps: [
+      { customer: "Please send details of the cybersecurity training", at: 35 },
+      { reply: "cybersecurity", at: 35, failed: "WhatsApp connection dropped while sending" },
     ],
   },
   {
     key: "bola",
-    businessId: BIZ_GLOW,
+    businessId: BIZ_SKILLBOOST,
     name: "Bola Ahmed",
-    waIdentifier: "2348030000109",
+    profileName: "Bola",
+    phone: "2348030000109",
+    photo: "bola",
     status: "CONVERTED",
-    statusChangedBy: USERS.amara,
-    assigned: USERS.amara,
-    createdMinutesAgo: 60 * 24 * 2,
-    source: "Facebook ad",
-    resumed: { by: USERS.amara, minutesAgo: 60 * 20 },
-    messages: [
-      { from: "customer", body: "I've sent the transfer for the bundle", minutesAgo: 60 * 22 },
-      {
-        from: "human",
-        by: USERS.amara,
-        body: "Received, thank you Bola! Your order ships tomorrow morning.",
-        minutesAgo: 60 * 21,
-      },
-      { from: "customer", body: "Thank you!", minutesAgo: 60 * 21 },
+    statusSetBy: amara,
+    assignee: amara,
+    steps: [
+      { customer: "Hello, is the web development class still open?", at: 2 * D },
+      { reply: "web", at: 2 * D },
+      { customer: "I've registered on the website. Thank you!", at: D + 5 * H },
+      { event: "STATUS_CHANGED", by: amara, detail: "ENGAGED -> CONVERTED", at: D + 4 * H },
     ],
   },
   {
     key: "halima",
-    businessId: BIZ_GLOW,
+    businessId: BIZ_SKILLBOOST,
     name: "Halima Musa",
-    waIdentifier: "2348030000110",
+    profileName: "Halima",
+    phone: "2348030000110",
+    photo: "halima",
     status: "LOST",
-    statusChangedBy: USERS.tunde,
-    createdMinutesAgo: 60 * 24 * 9,
-    source: "Instagram bio link",
-    messages: [
-      { from: "customer", body: "Too expensive for me, maybe later", minutesAgo: 60 * 24 * 8 },
-      {
-        from: "ai",
-        body: "No problem at all, Halima. We're here whenever you're ready.",
-        minutesAgo: 60 * 24 * 8,
-      },
+    statusSetBy: amara,
+    steps: [
+      { customer: "How much is the cybersecurity course?", at: 6 * D },
+      { reply: "cybersecurity", at: 6 * D },
+      { customer: "That's above my budget for now", at: 6 * D - 20 },
+      { event: "STATUS_CHANGED", by: amara, detail: "ENGAGED -> LOST", at: 5 * D },
     ],
   },
   {
     key: "grace",
-    businessId: BIZ_GLOW,
+    businessId: BIZ_SKILLBOOST,
     name: "Grace Etim",
-    waIdentifier: "2348030000111",
+    profileName: "Grace",
+    phone: "2348030000111",
+    photo: "grace",
     status: "OPTED_OUT",
-    statusChangedBy: USERS.amara,
-    createdMinutesAgo: 60 * 24 * 12,
-    source: "WhatsApp link",
-    messages: [
-      { from: "customer", body: "Please stop messaging me", minutesAgo: 60 * 24 * 11 },
-      {
-        from: "human",
-        by: USERS.amara,
-        body: "Understood, Grace. We won't contact you again. Sorry for the trouble.",
-        minutesAgo: 60 * 24 * 11,
-      },
+    statusSetBy: "automation",
+    steps: [
+      { customer: "Tell me about the typing class", at: 8 * D },
+      { reply: "basic-computer", at: 8 * D },
+      { customer: "stop", at: 7 * D },
+      { event: "OPTED_OUT", detail: 'Sent "stop"', at: 7 * D },
     ],
   },
-  // --- Second tenant: used to prove the dashboard never mixes businesses ---
   {
-    key: "kola_dayo",
-    businessId: BIZ_KOLA,
+    key: "dayo",
+    businessId: BIZ_SKILLBOOST,
     name: "Dayo Martins",
-    waIdentifier: "2348030000201",
+    profileName: "Dayo",
+    phone: "2348030000112",
+    photo: "kola_dayo",
     status: "ENGAGED",
-    createdMinutesAgo: 40,
-    source: "Google Maps",
-    pause: { by: null, reason: "AI_UNCERTAIN", minutesAgo: 9 },
-    messages: [
-      { from: "customer", body: "Can you fix water damage on a Pixel 7?", minutesAgo: 11 },
-      {
-        from: "ai",
-        body: "Thanks for asking. A technician will confirm whether we can repair that model shortly.",
-        minutesAgo: 9,
-      },
+    closed: true,
+    steps: [
+      { customer: "Do you have a computer training for beginners?", at: 4 * D },
+      { reply: "basic-computer", at: 4 * D },
+      { customer: "Great, I'll register next month", at: 4 * D - 15 },
+      { event: "CLOSED", by: amara, at: 3 * D },
     ],
   },
   {
-    key: "kola_zainab",
-    businessId: BIZ_KOLA,
+    key: "zainab",
+    businessId: BIZ_SKILLBOOST,
     name: "Zainab Bello",
-    waIdentifier: "2348030000202",
-    status: "FOLLOW_UP",
-    assigned: USERS.chidi,
-    followUpInMinutes: 60 * 4,
-    createdMinutesAgo: 60 * 5,
-    source: "Walk-in",
-    messages: [
-      { from: "customer", body: "Is my screen replacement ready?", minutesAgo: 60 * 5 },
-      {
-        from: "ai",
-        body: "Your repair is in progress. We'll message you as soon as it's ready for pickup.",
-        minutesAgo: 60 * 5,
-      },
+    profileName: "Zainab",
+    phone: "2348030000113",
+    photo: "kola_zainab",
+    status: "NEW",
+    steps: [
+      { customer: "Do you teach graphic design?", at: 18 },
+      { menu: true, at: 18, unmatched: true },
     ],
   },
   {
-    key: "kola_tobi",
-    businessId: BIZ_KOLA,
+    key: "tobi",
+    businessId: BIZ_SKILLBOOST,
     name: "Tobi Akin",
-    waIdentifier: "2348030000203",
-    status: "CONVERTED",
-    statusChangedBy: USERS.chidi,
-    createdMinutesAgo: 60 * 24,
-    source: "Google Maps",
-    messages: [
-      { from: "customer", body: "Picked it up, works perfectly. Thanks!", minutesAgo: 60 * 20 },
-      {
-        from: "ai",
-        body: "Glad to hear it, Tobi! Thanks for choosing Kola Phone Repairs.",
-        minutesAgo: 60 * 20,
-      },
+    profileName: "Tobi",
+    phone: "2348030000114",
+    photo: "kola_tobi",
+    status: "NEW",
+    steps: [
+      { customer: "Is there a UI/UX class?", at: 6 * H },
+      { menu: true, at: 6 * H, unmatched: true },
+      { customer: "Product design I mean", at: 6 * H - 4 },
+      { handoff: "Message not understood after the menu was sent", at: 6 * H - 4, unmatched: true },
+      { event: "RESUMED", by: tunde, at: 5 * H },
+    ],
+  },
+  {
+    key: "iso_chinedu",
+    businessId: BIZ_ISOLATION,
+    name: "Chinedu Okeke",
+    profileName: "Chinedu",
+    phone: "2348030000201",
+    status: "NEW",
+    steps: [
+      { customer: "What are your opening hours?", at: 90 },
+      { reply: "hours", at: 90 },
     ],
   },
 ];
@@ -382,166 +567,219 @@ const LEADS: LeadSpec[] = [
 export function buildSeed(now: number = Date.now()): MockDb {
   const at = (minutesAgo: number) => new Date(now - minutesAgo * 60_000).toISOString();
 
-  const leads: Lead[] = [];
-  const conversations: Conversation[] = [];
-  const messages: Message[] = [];
-  const handoffEvents: HandoffEvent[] = [];
+  const replies: ReplyRow[] = [];
+  const addReplies = (businessId: string, specs: ReplySpec[]) =>
+    specs.forEach((r, i) =>
+      replies.push({
+        id: `rep_${r.key}`,
+        businessId,
+        title: r.title,
+        body: r.body,
+        menuLabel: r.menuLabel,
+        menuOrder: i + 1,
+        priority: 0,
+        active: true,
+        keywords: [...r.keywords].sort(),
+        updatedAt: at(10 * D),
+      }),
+    );
+  addReplies(BIZ_SKILLBOOST, SKILLBOOST_REPLIES);
+  addReplies(BIZ_ISOLATION, ISOLATION_REPLIES);
+
+  const settings = [defaultSettings(BIZ_SKILLBOOST, at(10 * D)), defaultSettings(BIZ_ISOLATION, at(10 * D))];
+  const settingsFor = (businessId: string) => settings.find((s) => s.businessId === businessId)!;
+
+  const leads: LeadRow[] = [];
+  const conversations: ConversationRow[] = [];
+  const messages: MessageRow[] = [];
+  const events: EventRow[] = [];
+  const replyLogs: ReplyLogRow[] = [];
 
   for (const spec of LEADS) {
     const leadId = `lead_${spec.key}`;
     const conversationId = `conv_${spec.key}`;
-    const lastMinutesAgo = Math.min(...spec.messages.map((m) => m.minutesAgo));
+    const interests = new Set<string>();
+    let seq = 0;
+    let lastAt = Infinity;
+    let lastCustomerMessageId: string | null = null;
+    let handoffReason: string | null = null;
+    let modeChangedMinutes: number | null = null;
 
+    const pushMessage = (m: Omit<MessageRow, "id" | "businessId" | "conversationId" | "messageType">) => {
+      const id = `msg_${spec.key}_${seq++}`;
+      messages.push({ id, businessId: spec.businessId, conversationId, messageType: "text", ...m });
+      return id;
+    };
+
+    for (const step of spec.steps) {
+      lastAt = Math.min(lastAt, step.at);
+      if ("customer" in step) {
+        lastCustomerMessageId = pushMessage({
+          direction: "INBOUND",
+          senderType: "CUSTOMER",
+          sentById: null,
+          text: step.customer,
+          sendState: "RECEIVED",
+          error: null,
+          createdAt: at(step.at),
+        });
+      } else if ("reply" in step) {
+        const reply = replies.find((r) => r.id === `rep_${step.reply}`)!;
+        interests.add(reply.title);
+        pushMessage({
+          direction: "OUTBOUND",
+          senderType: "AUTOMATION",
+          sentById: null,
+          text: reply.body,
+          sendState: step.failed ? "FAILED" : "SENT",
+          error: step.failed ?? null,
+          createdAt: at(step.at - 0.1),
+        });
+        replyLogs.push({
+          id: `log_${spec.key}_${seq}`,
+          businessId: spec.businessId,
+          conversationId,
+          messageId: lastCustomerMessageId,
+          kind: "REPLY",
+          replyId: reply.id,
+          unmatched: false,
+          createdAt: at(step.at - 0.1),
+        });
+      } else if ("menu" in step) {
+        const s = settingsFor(spec.businessId);
+        const menu = replies
+          .filter((r) => r.businessId === spec.businessId)
+          .map((r, i) => `${i + 1}. ${r.menuLabel}`);
+        pushMessage({
+          direction: "OUTBOUND",
+          senderType: "AUTOMATION",
+          sentById: null,
+          text: [s.welcomeMenuIntro, "", ...menu].join("\n"),
+          sendState: "SENT",
+          error: null,
+          createdAt: at(step.at - 0.1),
+        });
+        replyLogs.push({
+          id: `log_${spec.key}_${seq}`,
+          businessId: spec.businessId,
+          conversationId,
+          messageId: lastCustomerMessageId,
+          kind: "MENU",
+          replyId: null,
+          unmatched: Boolean(step.unmatched),
+          createdAt: at(step.at - 0.1),
+        });
+      } else if ("handoff" in step) {
+        pushMessage({
+          direction: "OUTBOUND",
+          senderType: "AUTOMATION",
+          sentById: null,
+          text: settingsFor(spec.businessId).handoffMessage,
+          sendState: "SENT",
+          error: null,
+          createdAt: at(step.at - 0.1),
+        });
+        events.push({
+          id: `evt_${spec.key}_${seq++}`,
+          conversationId,
+          type: "HANDOFF_REQUESTED",
+          actorId: null,
+          detail: step.handoff,
+          createdAt: at(step.at - 0.15),
+        });
+        replyLogs.push({
+          id: `log_${spec.key}_${seq}`,
+          businessId: spec.businessId,
+          conversationId,
+          messageId: lastCustomerMessageId,
+          kind: "HANDOFF",
+          replyId: null,
+          unmatched: Boolean(step.unmatched),
+          createdAt: at(step.at - 0.1),
+        });
+        handoffReason = step.handoff;
+        modeChangedMinutes = step.at;
+      } else if ("staff" in step) {
+        pushMessage({
+          direction: "OUTBOUND",
+          senderType: "USER",
+          sentById: step.by.id,
+          text: step.staff,
+          sendState: "SENT",
+          error: null,
+          createdAt: at(step.at),
+        });
+      } else {
+        events.push({
+          id: `evt_${spec.key}_${seq++}`,
+          conversationId,
+          type: step.event,
+          actorId: step.by?.id ?? null,
+          detail: step.detail ?? null,
+          createdAt: at(step.at),
+        });
+        if (step.event === "TAKEN_OVER" || step.event === "RESUMED") modeChangedMinutes = step.at;
+      }
+    }
+
+    const statusSetBy = spec.statusSetBy === "automation" ? null : (spec.statusSetBy ?? null);
+    const firstAt = Math.max(...spec.steps.map((s) => s.at));
     leads.push({
       id: leadId,
       businessId: spec.businessId,
-      waIdentifier: spec.waIdentifier,
       name: spec.name,
-      // Demo photos in public/avatars/ (see CREDITS.md); unnamed leads keep initials.
-      avatarUrl: spec.name ? `/avatars/${spec.key}.webp` : null,
-      status: spec.status,
-      assignedUser: spec.assigned ? summary(spec.assigned) : null,
-      followUpDueAt:
-        spec.followUpInMinutes !== undefined ? at(-spec.followUpInMinutes) : null,
+      profileName: spec.profileName,
+      phone: spec.phone,
       source: spec.source ?? null,
+      status: spec.status,
+      statusSetById: statusSetBy?.id ?? null,
+      statusSetByAutomation: spec.statusSetBy === "automation",
+      statusSetAt: spec.statusSetBy ? at(lastAt) : null,
+      assigneeId: spec.assignee?.id ?? null,
+      followUpDueAt: spec.followUpInMinutes !== undefined ? at(-spec.followUpInMinutes) : null,
       notes: spec.notes ?? null,
-      statusChangedBy: spec.statusChangedBy ? summary(spec.statusChangedBy) : null,
-      statusChangedAt: spec.statusChangedBy ? at(lastMinutesAgo) : null,
-      createdAt: at(spec.createdMinutesAgo),
-      updatedAt: at(lastMinutesAgo),
+      interests: [...interests],
+      firstContactAt: at(firstAt),
+      lastMessageAt: at(lastAt),
+      avatarUrl: spec.photo ? `/avatars/${spec.photo}.webp` : null,
     });
 
+    const mode = spec.mode ?? "AUTO";
     conversations.push({
       id: conversationId,
       businessId: spec.businessId,
       leadId,
-      isAutomationPaused: Boolean(spec.pause),
-      pausedBy: spec.pause?.by ? summary(spec.pause.by) : null,
-      pausedAt: spec.pause ? at(spec.pause.minutesAgo) : null,
-      handoffReason: spec.pause?.reason ?? null,
-      lastResumedBy: spec.resumed ? summary(spec.resumed.by) : null,
-      lastResumedAt: spec.resumed ? at(spec.resumed.minutesAgo) : null,
+      mode,
+      handoffReason: mode === "AUTO" ? null : handoffReason,
+      modeChangedAt: modeChangedMinutes !== null ? at(modeChangedMinutes) : null,
+      takenOverById: spec.takenOverBy?.id ?? null,
+      closedAt: spec.closed ? at(lastAt) : null,
+      lastMessageAt: at(lastAt),
     });
-
-    spec.messages.forEach((m, index) => {
-      messages.push({
-        id: `msg_${spec.key}_${index}`,
-        businessId: spec.businessId,
-        conversationId,
-        direction: m.from === "customer" ? "INBOUND" : "OUTBOUND",
-        author: m.from === "customer" ? "CUSTOMER" : m.from === "ai" ? "AI" : "HUMAN",
-        sentBy: m.from === "human" && m.by ? summary(m.by) : null,
-        body: m.body,
-        deliveryState: m.from === "customer" ? "RECEIVED" : m.failed ? "FAILED" : "SENT",
-        failureReason: m.failed ?? null,
-        createdAt: at(m.minutesAgo),
-      });
-    });
-
-    if (spec.pause) {
-      if (spec.pause.reason !== "MANUAL") {
-        handoffEvents.push({
-          id: `hof_${spec.key}_ai`,
-          businessId: spec.businessId,
-          conversationId,
-          action: "AI_HANDOFF",
-          actor: null,
-          reason: spec.pause.reason,
-          createdAt: at(spec.pause.minutesAgo),
-        });
-      }
-      if (spec.pause.by) {
-        handoffEvents.push({
-          id: `hof_${spec.key}_take`,
-          businessId: spec.businessId,
-          conversationId,
-          action: "TAKEOVER",
-          actor: summary(spec.pause.by),
-          reason: spec.pause.reason,
-          createdAt: at(spec.pause.minutesAgo),
-        });
-      }
-    }
-    if (spec.resumed) {
-      handoffEvents.push(
-        {
-          id: `hof_${spec.key}_take`,
-          businessId: spec.businessId,
-          conversationId,
-          action: "TAKEOVER",
-          actor: summary(spec.resumed.by),
-          reason: "MANUAL",
-          createdAt: at(spec.resumed.minutesAgo + 90),
-        },
-        {
-          id: `hof_${spec.key}_resume`,
-          businessId: spec.businessId,
-          conversationId,
-          action: "RESUME",
-          actor: summary(spec.resumed.by),
-          reason: null,
-          createdAt: at(spec.resumed.minutesAgo),
-        },
-      );
-    }
   }
 
   return {
     users: Object.values(USERS),
     businesses: [
-      { id: BIZ_GLOW, name: "Glow Skincare Lagos" },
-      { id: BIZ_KOLA, name: "Kola Phone Repairs" },
+      { id: BIZ_SKILLBOOST, name: "Skillboost", slug: "skillboost" },
+      { id: BIZ_ISOLATION, name: "Isolation Test Business", slug: "isolation-test" },
     ],
     memberships: [
-      { userId: USERS.amara.id, businessId: BIZ_GLOW, role: "OWNER" },
-      { userId: USERS.tunde.id, businessId: BIZ_GLOW, role: "STAFF" },
-      { userId: USERS.chidi.id, businessId: BIZ_KOLA, role: "OWNER" },
-      { userId: USERS.amara.id, businessId: BIZ_KOLA, role: "STAFF" },
+      { userId: USERS.amara.id, businessId: BIZ_SKILLBOOST, role: "OWNER", createdAt: at(30 * D) },
+      { userId: USERS.tunde.id, businessId: BIZ_SKILLBOOST, role: "STAFF", createdAt: at(20 * D) },
+      { userId: USERS.chidi.id, businessId: BIZ_ISOLATION, role: "OWNER", createdAt: at(30 * D) },
+      { userId: USERS.amara.id, businessId: BIZ_ISOLATION, role: "STAFF", createdAt: at(15 * D) },
     ],
     leads,
     conversations,
     messages,
-    handoffEvents,
-    businessContexts: [
-      {
-        businessId: BIZ_GLOW,
-        about:
-          "Glow Skincare Lagos makes skincare for melanin-rich skin: serums, sunscreen, toners and bundles. Everything is cruelty-free and made in Nigeria.",
-        catalog: [
-          { id: "cat_serum", name: "Vitamin C Glow Serum (30ml)", price: "₦18,500", details: "Brightens dark spots. Use in the morning, before sunscreen." },
-          { id: "cat_spf", name: "Invisible Shield SPF 50", price: "₦12,000", details: "No white cast. Reapply every 2 hours outdoors." },
-          { id: "cat_toner", name: "Balancing Rose Toner (200ml)", price: "₦9,500", details: "Alcohol-free. Suits oily and combination skin." },
-          { id: "cat_bundle", name: "Clear Skin Bundle", price: "₦32,000", details: "Gel cleanser, toner and oil-free moisturiser." },
-        ],
-        faqs: [
-          { id: "faq_abuja", question: "Do you deliver to Abuja?", answer: "Yes. Delivery to Abuja takes 2 to 4 working days and costs ₦3,500." },
-          { id: "faq_pregnant", question: "Can I use the serum while pregnant?", answer: "Please check with your doctor first. A member of our team can share the full ingredient list." },
-        ],
-        hours: "Monday to Saturday, 9am to 6pm. Closed on Sundays and public holidays.",
-        deliveryAndPayment:
-          "Lagos: same or next day, ₦2,000. Other states: 2 to 4 working days, ₦3,500. Payment by bank transfer before dispatch; a team member confirms every transfer.",
-        tone: "FRIENDLY",
-        greeting: "Hi! Welcome to Glow Skincare Lagos. What can I help you with today?",
-        handoffTopics: ["refund", "bulk order", "wholesale", "pregnant"],
-        updatedAt: at(60 * 26),
-        updatedBy: summary(USERS.amara),
-      },
-      {
-        businessId: BIZ_KOLA,
-        about: "Kola Phone Repairs fixes phones and tablets in Yaba, Lagos: screens, batteries, charging ports and water damage.",
-        catalog: [
-          { id: "cat_screen", name: "Screen replacement", price: "from ₦25,000", details: "Price depends on the model. Most repairs are ready the same day." },
-          { id: "cat_battery", name: "Battery replacement", price: "from ₦15,000", details: "90-day warranty." },
-        ],
-        faqs: [],
-        hours: "Monday to Saturday, 8am to 7pm.",
-        deliveryAndPayment: "Walk-in at our Yaba shop. Pay by transfer or cash on pickup.",
-        tone: "PROFESSIONAL",
-        greeting: "Hello, this is Kola Phone Repairs. Which device needs fixing?",
-        handoffTopics: ["warranty claim"],
-        updatedAt: at(60 * 24 * 5),
-        updatedBy: summary(USERS.chidi),
-      },
+    events,
+    replies,
+    replyLogs,
+    settings,
+    connections: [
+      { businessId: BIZ_SKILLBOOST, status: "CONNECTED", phone: "2348090000000", connectedAt: at(3 * D), lastError: null },
+      { businessId: BIZ_ISOLATION, status: "DISCONNECTED", phone: null, connectedAt: null, lastError: null },
     ],
   };
 }

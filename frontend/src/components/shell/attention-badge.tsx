@@ -1,6 +1,6 @@
 "use client";
 
-import { useNeedsHumanCount } from "@/features/leads/use-leads";
+import { useNeedsHumanCount } from "@/features/conversations/use-conversations";
 import { cn } from "@/lib/cn";
 
 /** Red count bubble for conversations waiting on a person (FR-10 dashboard alert). */

@@ -1,14 +1,14 @@
 import type { CSSProperties } from "react";
 import Link from "next/link";
-import { AlertCircle, ArrowUpRight, CalendarClock, UserRound } from "lucide-react";
-import type { LeadListItem } from "@/lib/api/types";
-import { getCardTone, HANDOFF_REASON_LABEL, type CardTone } from "@/lib/domain/card-tone";
+import { AlertCircle, ArrowUpRight, BookOpen, CalendarClock, UserRound } from "lucide-react";
+import type { ConversationListItem } from "@/lib/api/types";
+import { getCardTone, STATE_TITLE, type CardTone } from "@/lib/domain/card-tone";
 import { isOutcomeStatus } from "@/lib/domain/lead-status";
-import { displayLeadName, formatDue, formatRelativeShort, formatWaIdentifier } from "@/lib/format";
+import { displayLeadName, formatFollowUp, formatPhone, formatRelativeShort } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { Avatar } from "@/components/ui/avatar";
 import { StatusBadge } from "./status-badge";
-import { TONE_ICON, ToneLabel } from "./tone-label";
+import { STATE_ICON, ToneLabel } from "./tone-label";
 import { WaitingFor } from "./waiting-for";
 
 /**
@@ -33,7 +33,7 @@ const TONE_NOTCH: Record<CardTone, string> = {
 };
 
 interface LeadCardProps {
-  item: LeadListItem;
+  item: ConversationListItem;
   currentUserId: string;
 }
 
@@ -43,29 +43,31 @@ interface LeadCardProps {
  * itself is always dark; the page around it follows the theme.
  */
 export function LeadCard({ item, currentUserId }: LeadCardProps) {
-  const { lead, conversation } = item;
-  const tone = getCardTone(lead, conversation);
+  const { lead } = item;
+  const tone = getCardTone(item.state);
   const name = displayLeadName(lead);
-  const last = conversation?.lastMessage ?? null;
-  const due =
-    lead.followUpDueAt && !isOutcomeStatus(lead.status) ? formatDue(lead.followUpDueAt) : null;
-  const pausedBy = conversation?.pausedBy ?? null;
-  const handlerLabel = pausedBy
-    ? pausedBy.id === currentUserId
+  const last = item.lastMessage;
+  const due = !isOutcomeStatus(lead.status) ? formatFollowUp(lead.followUpDueAt, lead.followUpState) : null;
+  const handler = item.takenOverBy;
+  const handlerLabel = handler
+    ? handler.id === currentUserId
       ? "You're handling"
-      : `${pausedBy.name.split(" ")[0]} is handling`
+      : `${handler.name.split(" ")[0]} is handling`
     : undefined;
-  const lastAuthor = last?.author === "AI" ? "AI: " : last?.author === "HUMAN" ? "Staff: " : "";
+  const lastAuthor =
+    last?.senderType === "AUTOMATION" ? "Auto-reply: " : last?.senderType === "USER" ? `${last.senderName?.split(" ")[0] ?? "Team"}: ` : "";
   const closed = tone === "closed";
+  // Show the number under the name, unless the name already is the number.
+  const subtitle = lead.name || lead.profileName ? formatPhone(lead.phone) : (lead.source ?? "WhatsApp");
 
   const content = (
     <>
       {/* The notch takes 64px + a 16px curve; pr-[4.5rem] keeps the time clear of it with room to breathe. */}
       <div className="flex items-start justify-between gap-3 pr-[4.5rem]">
-        <ToneLabel tone={tone} handlerLabel={handlerLabel} showIcon={false} onDark />
-        {tone === "needs_human" && conversation?.pausedAt ? (
+        <ToneLabel state={item.state} handlerLabel={handlerLabel} showIcon={false} onDark />
+        {item.state === "NEEDS_PERSON" && item.modeChangedAt ? (
           // How long the customer has waited matters more here than the clock time.
-          <WaitingFor since={conversation.pausedAt} className="shrink-0 text-[11px] font-medium text-[#f04438]" />
+          <WaitingFor since={item.modeChangedAt} className="shrink-0 text-[11px] font-medium text-[#f04438]" />
         ) : last ? (
           <time dateTime={last.createdAt} className="shrink-0 text-[11px] text-white/50">
             {formatRelativeShort(last.createdAt)}
@@ -77,16 +79,23 @@ export function LeadCard({ item, currentUserId }: LeadCardProps) {
         <Avatar name={name} src={lead.avatarUrl} seed={lead.id} className={cn("ring-2 ring-white/10", closed && "opacity-60 grayscale")} />
         <div className="min-w-0 flex-1">
           <h3 className="truncate text-[15px] leading-tight font-medium text-white">{name}</h3>
-          <p className="truncate text-xs text-white/50">
-            {lead.name ? formatWaIdentifier(lead.waIdentifier) : (lead.source ?? "WhatsApp")}
-          </p>
+          <p className="truncate text-xs text-white/50">{subtitle}</p>
         </div>
       </div>
 
-      {tone === "needs_human" && conversation?.handoffReason ? (
+      {item.state === "NEEDS_PERSON" && item.handoffReason ? (
         <p className="flex items-center gap-1.5 text-[13px] font-medium text-white">
           <AlertCircle className="size-3.5 shrink-0 text-[#f04438]" aria-hidden />
-          {HANDOFF_REASON_LABEL[conversation.handoffReason]}
+          <span className="truncate">{item.handoffReason}</span>
+        </p>
+      ) : lead.interests.length ? (
+        // The courses this customer asked about (FR-08).
+        <p className="flex items-center gap-1.5 text-xs text-white/60">
+          <BookOpen className="size-3.5 shrink-0" aria-hidden />
+          <span className="truncate">
+            <span className="sr-only">Asked about </span>
+            {lead.interests.map((t) => t.replace(/ Training( Course)?$/, "")).join(", ")}
+          </span>
         </p>
       ) : null}
 
@@ -94,13 +103,13 @@ export function LeadCard({ item, currentUserId }: LeadCardProps) {
         {last ? (
           <>
             <span className="text-white/90">{lastAuthor}</span>
-            {last.body}
+            {last.text}
           </>
         ) : (
           "No messages yet"
         )}
       </p>
-      {last?.deliveryState === "FAILED" ? (
+      {item.lastReplyFailed ? (
         <p className="-mt-2 flex items-center gap-1 text-xs font-medium text-[#f04438]">
           <AlertCircle className="size-3.5" aria-hidden />
           Last reply not sent
@@ -125,10 +134,10 @@ export function LeadCard({ item, currentUserId }: LeadCardProps) {
           <UserRound className="size-3 shrink-0" aria-hidden />
           <span className="truncate">
             <span className="sr-only">Assigned to </span>
-            {lead.assignedUser
-              ? lead.assignedUser.id === currentUserId
+            {lead.assignee
+              ? lead.assignee.id === currentUserId
                 ? "You"
-                : lead.assignedUser.name.split(" ")[0]
+                : lead.assignee.name.split(" ")[0]
               : "Unassigned"}
           </span>
         </span>
@@ -136,8 +145,8 @@ export function LeadCard({ item, currentUserId }: LeadCardProps) {
     </>
   );
 
-  const ToneIcon = TONE_ICON[tone];
-  const interactive = Boolean(conversation);
+  const ToneIcon = STATE_ICON[item.state];
+  const interactive = true;
   const body = (
     <>
       <span
@@ -170,35 +179,14 @@ export function LeadCard({ item, currentUserId }: LeadCardProps) {
     </>
   );
 
-  const className = "group relative block h-full rounded-card";
-
-  if (!conversation) {
-    return <article className={className}>{body}</article>;
-  }
-
   return (
     <Link
-      href={`/conversations/${conversation.id}`}
+      href={`/conversations/${item.id}`}
       prefetch={false}
-      className={className}
-      aria-label={`${name}. ${toneDescription(tone)}. Open conversation`}
+      className="group relative block h-full rounded-card"
+      aria-label={`${name}. ${handlerLabel ?? STATE_TITLE[item.state]}. Open conversation`}
     >
       {body}
     </Link>
   );
-}
-
-function toneDescription(tone: CardTone): string {
-  switch (tone) {
-    case "needs_human":
-      return "Needs a person";
-    case "won":
-      return "Converted";
-    case "closed":
-      return "Closed";
-    case "human_active":
-      return "A person is handling this conversation";
-    case "ongoing":
-      return "AI is replying";
-  }
 }

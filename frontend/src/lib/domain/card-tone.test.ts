@@ -1,44 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { getCardTone, needsHuman } from "./card-tone";
-
-const amara = { id: "usr_amara", name: "Amara Okafor" };
-const handedOff = { isAutomationPaused: true, pausedBy: null };
-const takenOver = { isAutomationPaused: true, pausedBy: amara };
-const aiReplying = { isAutomationPaused: false, pausedBy: null };
+import { getCardTone, STATE_ORDER, STATE_TITLE } from "./card-tone";
 
 describe("getCardTone", () => {
-  it("is grey (ongoing) while the AI replies", () => {
-    expect(getCardTone({ status: "ENGAGED" }, aiReplying)).toBe("ongoing");
-    expect(getCardTone({ status: "NEW" }, null)).toBe("ongoing");
-  });
-
-  it("is deep red when the AI handed off and nobody has claimed it", () => {
-    expect(getCardTone({ status: "ENGAGED" }, handedOff)).toBe("needs_human");
-  });
-
-  it("puts 'needs a person' above converted and closed", () => {
-    expect(getCardTone({ status: "CONVERTED" }, handedOff)).toBe("needs_human");
-    expect(getCardTone({ status: "LOST" }, handedOff)).toBe("needs_human");
-    expect(getCardTone({ status: "OPTED_OUT" }, handedOff)).toBe("needs_human");
-  });
-
-  it("shows the hand (human_active) when a person has taken over", () => {
-    expect(getCardTone({ status: "FOLLOW_UP" }, takenOver)).toBe("human_active");
-  });
-
-  it("is lime for converted and muted for lost / opted out", () => {
-    expect(getCardTone({ status: "CONVERTED" }, aiReplying)).toBe("won");
-    expect(getCardTone({ status: "CONVERTED" }, takenOver)).toBe("won");
-    expect(getCardTone({ status: "LOST" }, null)).toBe("closed");
-    expect(getCardTone({ status: "OPTED_OUT" }, takenOver)).toBe("closed");
+  it("follows the backend's display state", () => {
+    expect(getCardTone("NEEDS_PERSON")).toBe("needs_human");
+    expect(getCardTone("PERSON_HANDLING")).toBe("human_active");
+    expect(getCardTone("AUTO_REPLYING")).toBe("ongoing");
+    expect(getCardTone("CONVERTED")).toBe("won");
+    expect(getCardTone("LOST")).toBe("closed");
+    expect(getCardTone("CLOSED")).toBe("closed");
   });
 });
 
-describe("needsHuman", () => {
-  it("is true only when paused with no person", () => {
-    expect(needsHuman(handedOff)).toBe(true);
-    expect(needsHuman(takenOver)).toBe(false);
-    expect(needsHuman(aiReplying)).toBe(false);
-    expect(needsHuman(null)).toBe(false);
+describe("rows", () => {
+  it("lists every state once, most urgent first, with a plain title (no AI wording)", () => {
+    expect(STATE_ORDER[0]).toBe("NEEDS_PERSON");
+    expect(new Set(STATE_ORDER).size).toBe(6);
+    expect(Object.values(STATE_TITLE).join(" ")).not.toMatch(/\bAI\b/);
   });
 });

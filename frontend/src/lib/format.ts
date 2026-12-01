@@ -84,11 +84,37 @@ export function formatDue(iso: ISODateString, now: Date = new Date()): {
 }
 
 /**
+ * Follow-up wording from the server's `followUpState`, so "overdue" means what
+ * the backend means: the due day has passed (later the same day is "Due today").
+ */
+export function formatFollowUp(
+  iso: ISODateString | null,
+  state: import("@/lib/api/types").FollowUpState,
+  now: Date = new Date(),
+): { label: string; overdue: boolean } | null {
+  if (!iso) return null;
+  switch (state) {
+    case "OVERDUE":
+      return { label: `Overdue · ${formatRelativeShort(iso, now)}`, overdue: true };
+    case "DUE_TODAY":
+      return { label: `Due today · ${formatTime(iso)}`, overdue: false };
+    case "DUE_TOMORROW":
+      return { label: "Due tomorrow", overdue: false };
+    case "DUE_LATER":
+      return { label: `Due ${dayFormatter.format(new Date(iso))}`, overdue: false };
+    case "NONE":
+      return formatDue(iso, now);
+  }
+}
+
+/**
  * Formats a WhatsApp identifier for display. Baileys reports numbers as digits
  * only (e.g. "2348031234567"); we add "+" and light grouping.
  */
-export function formatWaIdentifier(waId: string): string {
-  const digits = waId.replace(/\D/g, "");
+/** "+234 803 000 0101" from digits-only "2348030000101"; null when there's no number. */
+export function formatPhone(phone: string | null | undefined): string | null {
+  if (!phone) return null;
+  const digits = phone.replace(/\D/g, "");
   if (digits.length < 8) return `+${digits}`;
   const country = digits.length > 10 ? digits.slice(0, digits.length - 10) : "";
   const rest = digits.slice(country.length);
@@ -96,8 +122,9 @@ export function formatWaIdentifier(waId: string): string {
   return country ? `+${country} ${grouped}` : `+${grouped}`;
 }
 
-export function displayLeadName(lead: { name: string | null; waIdentifier: string }): string {
-  return lead.name?.trim() || formatWaIdentifier(lead.waIdentifier);
+/** The backend's displayName (name, else WhatsApp name, else phone), formatted. */
+export function displayLeadName(lead: { name: string | null; profileName: string | null; phone: string | null }): string {
+  return lead.name?.trim() || lead.profileName?.trim() || formatPhone(lead.phone) || "Unknown customer";
 }
 
 export function initials(name: string): string {

@@ -4,111 +4,87 @@ import { useCallback, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { describeError } from "@/lib/api/errors";
-import type { Conversation, ConversationDetail, Message } from "@/lib/api/types";
+import type { Conversation, ConversationDetail, TimelineMessage } from "@/lib/api/types";
 import { POLL_MS, queryKeys } from "@/lib/query-keys";
 import { useWorkspace } from "@/lib/session/session-context";
 
+/** GET /conversations/:id: the conversation, its lead, and the merged timeline. */
 export function useConversation(conversationId: string) {
   const { businessId } = useWorkspace();
   return useQuery({
     queryKey: queryKeys.conversation(businessId, conversationId),
     queryFn: () => api.getConversation(businessId, conversationId),
-    refetchInterval: POLL_MS.conversation,
-  });
-}
-
-export function useMessages(conversationId: string, enabled = true) {
-  const { businessId } = useWorkspace();
-  return useQuery({
-    queryKey: queryKeys.messages(businessId, conversationId),
-    queryFn: () => api.listMessages(businessId, conversationId),
-    // Poll faster while a send is in flight so "Sending…" settles to Sent/Not sent quickly.
+    // Poll faster while a send is in flight so "Sending…" settles to Sent / Not sent quickly.
     refetchInterval: (query) =>
-      query.state.data?.some((m) => m.deliveryState === "QUEUED")
+      query.state.data?.timeline.some((i) => i.kind === "message" && i.sendState === "PENDING")
         ? POLL_MS.pendingDelivery
         : POLL_MS.conversation,
-    enabled,
   });
 }
 
-export function useHandoffEvents(conversationId: string, enabled = true) {
-  const { businessId } = useWorkspace();
-  return useQuery({
-    queryKey: queryKeys.handoffEvents(businessId, conversationId),
-    queryFn: () => api.listHandoffEvents(businessId, conversationId),
-    refetchInterval: POLL_MS.conversation,
-    enabled,
-  });
-}
-
-/** Shared cache update after takeover/resume: no optimistic flip, the server decides the lock. */
+/** After takeover/resume/close/reopen: the server decides the state; no optimistic flip. */
 function useApplyConversation(conversationId: string) {
   const { businessId } = useWorkspace();
   const queryClient = useQueryClient();
   return useCallback(
     (conversation: Conversation) => {
-      queryClient.setQueryData<ConversationDetail>(
-        queryKeys.conversation(businessId, conversationId),
-        (detail) => (detail ? { ...detail, conversation } : detail),
+      queryClient.setQueryData<ConversationDetail>(queryKeys.conversation(businessId, conversationId), (detail) =>
+        detail ? { ...detail, ...conversation } : detail,
       );
-      void queryClient.invalidateQueries({
-        queryKey: queryKeys.handoffEvents(businessId, conversationId),
-      });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.leads(businessId) });
+      // Pick up the new timeline event and refresh lists, counts and badges.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.conversation(businessId, conversationId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.conversations(businessId) });
     },
     [businessId, conversationId, queryClient],
   );
 }
 
-export function useTakeOver(conversationId: string) {
+function useConversationAction(conversationId: string, run: (businessId: string, id: string) => Promise<Conversation>) {
   const { businessId } = useWorkspace();
   const apply = useApplyConversation(conversationId);
-  return useMutation({
-    mutationFn: () => api.takeOverConversation(businessId, conversationId),
-    onSuccess: apply,
-  });
+  return useMutation({ mutationFn: () => run(businessId, conversationId), onSuccess: apply });
 }
 
-export function useResumeAutomation(conversationId: string) {
-  const { businessId } = useWorkspace();
-  const apply = useApplyConversation(conversationId);
-  return useMutation({
-    mutationFn: () => api.resumeAutomation(businessId, conversationId),
-    onSuccess: apply,
-  });
-}
+export const useTakeOver = (id: string) => useConversationAction(id, api.takeOver);
+export const useResume = (id: string) => useConversationAction(id, api.resume);
+export const useCloseConversation = (id: string) => useConversationAction(id, api.closeConversation);
+export const useReopenConversation = (id: string) => useConversationAction(id, api.reopenConversation);
 
 export function useRetryMessage(conversationId: string) {
   const { businessId } = useWorkspace();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (messageId: string) => api.retryMessage(businessId, conversationId, messageId),
-    onSuccess: (message) => {
-      queryClient.setQueryData<Message[]>(queryKeys.messages(businessId, conversationId), (list) =>
-        list?.map((m) => (m.id === message.id ? message : m)),
+    onSuccess: ({ id }) => {
+      queryClient.setQueryData<ConversationDetail>(queryKeys.conversation(businessId, conversationId), (detail) =>
+        detail
+          ? {
+              ...detail,
+              timeline: detail.timeline.map((i) =>
+                i.kind === "message" && i.id === id ? { ...i, sendState: "PENDING" as const, error: null } : i,
+              ),
+            }
+          : detail,
       );
     },
   });
 }
 
 // ---------------------------------------------------------------------------
-// Outbox: manual replies that haven't been accepted by the server yet.
+// Outbox: manual replies the server hasn't accepted yet (network error, 409).
 // Kept outside the query cache so polling can't wipe an unsent message.
+// Once accepted, the message lives in the timeline with sendState PENDING → SENT/FAILED.
 // ---------------------------------------------------------------------------
 
 export interface OutboxItem {
-  clientMessageId: string;
+  localId: string;
   body: string;
   createdAt: string;
   state: "sending" | "failed";
   error: string | null;
 }
 
-function newClientMessageId(): string {
-  return typeof crypto !== "undefined" && "randomUUID" in crypto
-    ? crypto.randomUUID()
-    : `cm_${Date.now()}_${Math.random().toString(36).slice(2)}`;
-}
+const localId = () => `local_${Date.now()}_${Math.random().toString(36).slice(2)}`;
 
 export function useSendMessage(conversationId: string) {
   const { businessId } = useWorkspace();
@@ -117,30 +93,20 @@ export function useSendMessage(conversationId: string) {
 
   const deliver = useCallback(
     async (item: OutboxItem) => {
-      setOutbox((items) =>
-        items.map((i) =>
-          i.clientMessageId === item.clientMessageId ? { ...i, state: "sending", error: null } : i,
-        ),
-      );
+      setOutbox((items) => items.map((i) => (i.localId === item.localId ? { ...i, state: "sending", error: null } : i)));
       try {
-        const message = await api.sendMessage(businessId, conversationId, {
-          body: item.body,
-          clientMessageId: item.clientMessageId,
-        });
-        queryClient.setQueryData<Message[]>(
-          queryKeys.messages(businessId, conversationId),
-          (list) => (list?.some((m) => m.id === message.id) ? list : [...(list ?? []), message]),
+        const message: TimelineMessage = await api.sendMessage(businessId, conversationId, item.body);
+        queryClient.setQueryData<ConversationDetail>(queryKeys.conversation(businessId, conversationId), (detail) =>
+          detail && !detail.timeline.some((i) => i.id === message.id)
+            ? { ...detail, timeline: [...detail.timeline, message] }
+            : detail,
         );
-        setOutbox((items) => items.filter((i) => i.clientMessageId !== item.clientMessageId));
-        void queryClient.invalidateQueries({ queryKey: queryKeys.leads(businessId) });
+        setOutbox((items) => items.filter((i) => i.localId !== item.localId));
+        void queryClient.invalidateQueries({ queryKey: queryKeys.conversations(businessId) });
         return true;
       } catch (error) {
         setOutbox((items) =>
-          items.map((i) =>
-            i.clientMessageId === item.clientMessageId
-              ? { ...i, state: "failed", error: describeError(error) }
-              : i,
-          ),
+          items.map((i) => (i.localId === item.localId ? { ...i, state: "failed", error: describeError(error) } : i)),
         );
         return false;
       }
@@ -150,30 +116,24 @@ export function useSendMessage(conversationId: string) {
 
   const send = useCallback(
     (body: string) => {
-      const item: OutboxItem = {
-        clientMessageId: newClientMessageId(),
-        body,
-        createdAt: new Date().toISOString(),
-        state: "sending",
-        error: null,
-      };
+      const item: OutboxItem = { localId: localId(), body, createdAt: new Date().toISOString(), state: "sending", error: null };
       setOutbox((items) => [...items, item]);
       return deliver(item);
     },
     [deliver],
   );
 
-  /** Re-sends with the same idempotency key, so a retry can never double-send. */
+  /** Only for messages the server never accepted, so a retry can't double-send. */
   const retry = useCallback(
-    (clientMessageId: string) => {
-      const item = outbox.find((i) => i.clientMessageId === clientMessageId);
+    (id: string) => {
+      const item = outbox.find((i) => i.localId === id);
       if (item) void deliver(item);
     },
     [deliver, outbox],
   );
 
-  const discard = useCallback((clientMessageId: string) => {
-    setOutbox((items) => items.filter((i) => i.clientMessageId !== clientMessageId));
+  const discard = useCallback((id: string) => {
+    setOutbox((items) => items.filter((i) => i.localId !== id));
   }, []);
 
   return { outbox, send, retry, discard };

@@ -1,51 +1,46 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, FlaskConical, Mail, MailCheck } from "lucide-react";
+import { Eye, EyeOff, FlaskConical, LogIn } from "lucide-react";
 import { api, API_MODE } from "@/lib/api";
-import { authErrorMessage } from "@/lib/api/auth-client";
 import { describeError, isApiError } from "@/lib/api/errors";
-import { mockControls } from "@/lib/api/mock/mock-client";
+import { DEMO_PASSWORD } from "@/lib/api/mock/seed";
 import { queryKeys } from "@/lib/query-keys";
-import { safeCallbackPath, SIGN_IN_PATH } from "@/lib/session/auth-redirect";
-import { useRequestSignInLink } from "@/features/auth/use-auth";
+import { safeCallbackPath } from "@/lib/session/auth-redirect";
+import { useLogin } from "@/features/auth/use-auth";
 import { Button } from "@/components/ui/button";
 import { Field, fieldDescribedBy, inputClass } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { BrandMark } from "@/components/shell/brand-mark";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const RESEND_COOLDOWN_MS = 30_000;
 
 /**
- * Magic-link sign-in (Auth.js Email provider, run by the backend).
+ * Email + password sign-in (POST /auth/login). The backend sets an httpOnly
+ * session cookie; accounts are created by a workspace owner (Team), not here.
  *
  * URL parameters:
  *   callbackUrl  same-origin path to return to (checked by safeCallbackPath)
- *   error        Auth.js error code when the backend redirects here
- *   check=email  Auth.js verifyRequest page: "check your inbox", address unknown
  *   signedOut=1  shown after signing out
  */
 export function SignInView() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const callbackPath = safeCallbackPath(searchParams.get("callbackUrl"));
-  const errorCode = searchParams.get("error");
   const signedOut = searchParams.get("signedOut") === "1";
-  const verifyRequest = searchParams.get("check") === "email";
 
   const session = useQuery({
     queryKey: queryKeys.session,
     queryFn: () => api.getSession(),
     // A refetch of a failed query goes back to "pending"; don't let a window
-    // focus swap the form for a spinner and lose what was typed.
+    // focus swap the form for a skeleton and lose what was typed.
     refetchOnWindowFocus: false,
+    retry: false,
   });
-  const [sentTo, setSentTo] = useState<string | null>(null);
 
-  // Already signed in: skip the form.
+  // Already signed in (or just signed in): go where the user was heading.
   useEffect(() => {
     if (session.isSuccess) router.replace(callbackPath);
   }, [session.isSuccess, callbackPath, router]);
@@ -53,98 +48,96 @@ export function SignInView() {
   const firstCheck = session.isPending && !session.isFetchedAfterMount;
   if (firstCheck || session.isSuccess) return <SignInFallback />;
 
-  if (sentTo !== null || verifyRequest) {
-    return (
-      <CheckEmail
-        email={sentTo}
-        callbackPath={callbackPath}
-        onUseDifferentEmail={() => {
-          setSentTo(null);
-          if (verifyRequest) router.replace(SIGN_IN_PATH);
-        }}
-      />
-    );
-  }
-
   return (
     <SignInForm
-      callbackPath={callbackPath}
       notice={
-        errorCode ? (
-          <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2.5 text-sm text-danger-text">
-            {authErrorMessage(errorCode)}
-          </p>
-        ) : signedOut ? (
+        signedOut ? (
           <p role="status" className="rounded-xl bg-surface-3 px-3 py-2.5 text-sm text-ink-muted">
             You&apos;ve signed out.
           </p>
         ) : null
       }
-      onSent={setSentTo}
     />
   );
 }
 
-function SignInForm({
-  callbackPath,
-  notice,
-  onSent,
-}: {
-  callbackPath: string;
-  notice: ReactNode;
-  onSent: (email: string) => void;
-}) {
-  const emailId = useId();
+function SignInForm({ notice }: { notice: ReactNode }) {
+  const ids = { email: useId(), password: useId() };
   const [email, setEmail] = useState("");
-  const [fieldError, setFieldError] = useState<string | undefined>();
-  const request = useRequestSignInLink();
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
+  const login = useLogin();
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    const value = email.trim();
-    if (!EMAIL_PATTERN.test(value)) {
-      setFieldError("Enter a valid email address, like name@business.com.");
-      return;
-    }
-    setFieldError(undefined);
-    try {
-      await request.mutateAsync({ email: value, callbackPath });
-      onSent(value);
-    } catch (error) {
-      if (isApiError(error) && error.fields?.email) setFieldError(error.fields.email);
-    }
+    const next: typeof errors = {};
+    if (!EMAIL_PATTERN.test(email.trim())) next.email = "Enter a valid email address, like name@business.com.";
+    if (!password) next.password = "Enter your password.";
+    setErrors(next);
+    if (Object.keys(next).length) return;
+    login.mutate({ email: email.trim(), password });
   }
 
-  const formError =
-    request.error && !(isApiError(request.error) && request.error.fields?.email)
-      ? describeError(request.error)
-      : null;
-  const hint = "We'll email you a link that signs you in. No password needed.";
+  // Wrong email or password, rate limits and network errors show above the button.
+  const formError = login.error
+    ? isApiError(login.error) && login.error.code === "RATE_LIMITED"
+      ? login.error.message || "Too many sign-in attempts. Try again in 15 minutes."
+      : describeError(login.error)
+    : null;
 
   return (
     <Card>
-      <CardHeader title="Sign in" description="Manage your WhatsApp leads and conversations." />
+      <CardHeader title="Sign in" description="Manage your WhatsApp leads, conversations and replies." />
       {notice}
       <form onSubmit={submit} noValidate className="space-y-4">
-        <Field id={emailId} label="Work email" error={fieldError} hint={hint}>
+        <Field id={ids.email} label="Email" error={errors.email}>
           <input
-            id={emailId}
+            id={ids.email}
             type="email"
             inputMode="email"
-            autoComplete="email"
+            autoComplete="username"
             autoFocus
             value={email}
             onChange={(event) => {
               setEmail(event.target.value);
-              setFieldError(undefined);
-              request.reset();
+              setErrors((e) => ({ ...e, email: undefined }));
+              login.reset();
             }}
             placeholder="name@business.com"
-            aria-invalid={fieldError ? true : undefined}
-            aria-describedby={fieldDescribedBy(emailId, { error: fieldError, hint })}
+            aria-invalid={errors.email ? true : undefined}
+            aria-describedby={fieldDescribedBy(ids.email, { error: errors.email })}
             className={inputClass}
-            disabled={request.isPending}
+            disabled={login.isPending}
           />
+        </Field>
+        <Field id={ids.password} label="Password" error={errors.password}>
+          <div className="relative">
+            <input
+              id={ids.password}
+              type={showPassword ? "text" : "password"}
+              autoComplete="current-password"
+              value={password}
+              onChange={(event) => {
+                setPassword(event.target.value);
+                setErrors((e) => ({ ...e, password: undefined }));
+                login.reset();
+              }}
+              aria-invalid={errors.password ? true : undefined}
+              aria-describedby={fieldDescribedBy(ids.password, { error: errors.password })}
+              className={`${inputClass} pr-11`}
+              disabled={login.isPending}
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((v) => !v)}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              aria-pressed={showPassword}
+              className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded-lg p-2 text-ink-muted hover:bg-surface-3 hover:text-ink"
+            >
+              {showPassword ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}
+            </button>
+          </div>
         </Field>
         {formError ? (
           <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger-text">
@@ -155,117 +148,20 @@ function SignInForm({
           type="submit"
           variant="primary"
           className="w-full"
-          loading={request.isPending}
-          icon={<Mail className="size-4" aria-hidden />}
+          loading={login.isPending}
+          icon={<LogIn className="size-4" aria-hidden />}
         >
-          Email me a sign-in link
+          Sign in
         </Button>
+        <p className="text-center text-xs text-ink-subtle">
+          Forgot your password? Ask your workspace owner to reset it.
+        </p>
       </form>
+
       {API_MODE === "mock" ? (
         <MockNote>
-          Try <b>amara@example.com</b> (Owner of Glow, Staff of Kola), <b>tunde@example.com</b>{" "}
-          (Staff) or <b>chidi@example.com</b> (Owner of Kola). Any other email signs in with no
-          workspace.
-        </MockNote>
-      ) : null}
-    </Card>
-  );
-}
-
-function CheckEmail({
-  email,
-  callbackPath,
-  onUseDifferentEmail,
-}: {
-  /** null when the backend redirected here and we don't know the address. */
-  email: string | null;
-  callbackPath: string;
-  onUseDifferentEmail: () => void;
-}) {
-  const request = useRequestSignInLink();
-  const [cooldown, setCooldown] = useState(true);
-  const [resent, setResent] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    timer.current = setTimeout(() => setCooldown(false), RESEND_COOLDOWN_MS);
-    return () => {
-      if (timer.current) clearTimeout(timer.current);
-    };
-  }, []);
-
-  async function resend() {
-    if (!email) return;
-    setResent(false);
-    try {
-      await request.mutateAsync({ email, callbackPath });
-      setResent(true);
-      setCooldown(true);
-      if (timer.current) clearTimeout(timer.current);
-      timer.current = setTimeout(() => setCooldown(false), RESEND_COOLDOWN_MS);
-    } catch {
-      // Shown below from request.error.
-    }
-  }
-
-  function openMockLink() {
-    const path = mockControls.openSignInLink();
-    // Full page load, like opening the link from an email.
-    window.location.replace(path ?? callbackPath);
-  }
-
-  return (
-    <Card>
-      <span className="flex size-12 items-center justify-center rounded-full bg-lime-soft text-lime-text">
-        <MailCheck className="size-6" aria-hidden />
-      </span>
-      <CardHeader
-        title="Check your inbox"
-        description={
-          email ? (
-            <>
-              We sent a sign-in link to <b className="font-medium break-all text-ink">{email}</b>.
-              Open it on this device to sign in. Each link works once.
-            </>
-          ) : (
-            "We sent you a sign-in link. Open it on this device to sign in. Each link works once."
-          )
-        }
-      />
-      <p className="text-sm text-ink-muted">Can&apos;t find it? Check your spam or promotions folder.</p>
-
-      {request.error ? (
-        <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger-text">
-          {describeError(request.error)}
-        </p>
-      ) : resent ? (
-        <p role="status" className="text-sm text-lime-text">
-          Sent a new link. Use the newest email.
-        </p>
-      ) : null}
-
-      <div className="flex flex-wrap gap-2">
-        {email ? (
-          <Button
-            onClick={resend}
-            loading={request.isPending}
-            disabled={cooldown}
-            title={cooldown ? "You can resend in a few seconds" : undefined}
-          >
-            Resend link
-          </Button>
-        ) : null}
-        <Button variant="ghost" onClick={onUseDifferentEmail} icon={<ArrowLeft className="size-4" aria-hidden />}>
-          Use a different email
-        </Button>
-      </div>
-
-      {API_MODE === "mock" && mockControls.pendingSignInEmail() ? (
-        <MockNote>
-          <span className="block">No email is sent in mock mode.</span>
-          <Button size="sm" variant="primary" className="mt-3" onClick={openMockLink}>
-            Open the sign-in link
-          </Button>
+          Demo accounts: <strong>amara@example.com</strong> (owner), <strong>tunde@example.com</strong> (staff) or{" "}
+          <strong>chidi@example.com</strong> (owner of the test business). Password: <strong>{DEMO_PASSWORD}</strong>
         </MockNote>
       ) : null}
     </Card>
@@ -274,7 +170,7 @@ function CheckEmail({
 
 function Card({ children }: { children: ReactNode }) {
   return (
-    <div className="w-full max-w-sm space-y-5 rounded-card border border-line bg-surface-2 p-6 shadow-2xl sm:p-8">
+    <div className="w-full max-w-sm space-y-5 rounded-card border border-line bg-surface p-6 shadow-xl sm:p-8">
       <BrandMark className="size-10" />
       {children}
     </div>
@@ -308,6 +204,10 @@ export function SignInFallback() {
         <div className="space-y-2">
           <Skeleton className="h-6 w-28" />
           <Skeleton className="h-4 w-56" />
+        </div>
+        <div className="space-y-2">
+          <Skeleton className="h-3 w-20" />
+          <Skeleton className="h-11 w-full rounded-xl" />
         </div>
         <div className="space-y-2">
           <Skeleton className="h-3 w-20" />

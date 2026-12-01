@@ -8,10 +8,11 @@ import {
   hasActiveFilters,
   parseFilters,
   serializeFilters,
-  toLeadListQuery,
+  toConversationQuery,
   type LeadFilters,
 } from "@/features/leads/lead-filters";
-import { useLeadList, useMembers, useNeedsHumanCount } from "@/features/leads/use-leads";
+import { useConversationList, useConversationSummary, useNeedsHumanCount } from "@/features/conversations/use-conversations";
+import { useMembers } from "@/features/leads/use-leads";
 import { useMyFollowUpsDue } from "@/features/follow-ups/use-follow-ups";
 import { useCurrentUser, useWorkspace } from "@/lib/session/session-context";
 import { Button } from "@/components/ui/button";
@@ -30,7 +31,7 @@ export function DashboardView() {
   const { can } = useWorkspace();
 
   const filters = useMemo(() => parseFilters(new URLSearchParams(searchParams.toString())), [searchParams]);
-  const query = useMemo(() => toLeadListQuery(filters), [filters]);
+  const query = useMemo(() => toConversationQuery(filters), [filters]);
 
   const setFilters = useCallback(
     (next: LeadFilters) => {
@@ -40,7 +41,8 @@ export function DashboardView() {
     [pathname, router],
   );
 
-  const leads = useLeadList(query);
+  const leads = useConversationList(query);
+  const summary = useConversationSummary();
   const members = useMembers();
   const attention = useNeedsHumanCount();
   const myFollowUps = useMyFollowUpsDue({ enabled: can("followup:view") });
@@ -68,7 +70,7 @@ export function DashboardView() {
               Updating…
             </span>
           ) : null}
-          <ExportLeadsButton query={query} filtered={filtered} />
+          <ExportLeadsButton status={filters.status} />
         </div>
       </div>
 
@@ -88,6 +90,8 @@ export function DashboardView() {
         onChange={setFilters}
         members={members.data}
         currentUserId={user.id}
+        statusCounts={summary.data?.statusCounts}
+        total={summary.data?.total}
       />
 
       {leads.isPending ? (
@@ -104,7 +108,7 @@ export function DashboardView() {
           <EmptyState
             icon={SearchX}
             title="No leads match these filters"
-            description="Try a different status, owner or date range."
+            description="Try a different status, owner or time range."
             action={
               <Button onClick={() => setFilters(DEFAULT_FILTERS)}>
                 Clear filters

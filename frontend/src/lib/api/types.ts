@@ -1,85 +1,84 @@
 /**
- * Frontend DTOs for the AI Business Automation Platform.
+ * Frontend DTOs. They mirror the backend's JSON exactly (backend/API.md and
+ * backend/src/api/serializers.ts in the project-s repo), so the mock and the
+ * HTTP client return the same shapes and screens never need adapters.
  *
- * These mirror the Prisma entities in the Master SDLC Blueprint §2.3.
- * Anything marked "ASSUMPTION" is a field or shape the frontend expects but
- * that is not yet confirmed by the Lead Developer — see docs/api-contract.md.
- *
- * Never add provider credentials (e.g. ChannelConnection.encryptedAuthBlob)
- * to these types. They must never reach the browser.
+ * Never add provider credentials to these types; they never reach the browser.
  */
 
-/** ISO-8601 timestamp string, e.g. "2026-11-27T14:05:00.000Z". */
+/** ISO-8601 timestamp string, e.g. "2026-12-01T14:05:00.000Z". */
 export type ISODateString = string;
 
 // ---------------------------------------------------------------------------
-// Enums (string unions match Prisma enum values exactly)
+// Enums (string unions match the Prisma enums)
 // ---------------------------------------------------------------------------
 
 export type Role = "OWNER" | "STAFF";
 
-export type LeadStatus =
-  | "NEW"
-  | "ENGAGED"
-  | "FOLLOW_UP"
+export type LeadStatus = "NEW" | "ENGAGED" | "FOLLOW_UP" | "CONVERTED" | "LOST" | "OPTED_OUT";
+
+/** The one label a card or conversation header shows (backend `displayState`). */
+export type ConversationState =
+  | "NEEDS_PERSON"
+  | "PERSON_HANDLING"
+  | "AUTO_REPLYING"
   | "CONVERTED"
   | "LOST"
+  | "CLOSED";
+
+/** AUTO = auto-reply on; HUMAN = a person took over; NEEDS_PERSON = paused, waiting for someone. */
+export type AutomationMode = "AUTO" | "HUMAN" | "NEEDS_PERSON";
+
+export type Direction = "INBOUND" | "OUTBOUND";
+/** AUTOMATION = an auto-reply; USER = a team member (sender null = sent from the phone app). */
+export type SenderType = "CUSTOMER" | "AUTOMATION" | "USER";
+export type SendState = "RECEIVED" | "PENDING" | "SENT" | "FAILED";
+
+export type EventType =
+  | "HANDOFF_REQUESTED"
+  | "TAKEN_OVER"
+  | "RESUMED"
+  | "CLOSED"
+  | "REOPENED"
+  | "STATUS_CHANGED"
+  | "ASSIGNED"
   | "OPTED_OUT";
 
-export type MessageDirection = "INBOUND" | "OUTBOUND";
+/** Server-computed; only set while the lead is FOLLOW_UP. Overdue once the due day has passed. */
+export type FollowUpState = "NONE" | "DUE_LATER" | "DUE_TODAY" | "DUE_TOMORROW" | "OVERDUE";
 
-/**
- * ASSUMPTION: delivery states. The SDLC names `sent` and `failed` explicitly;
- * `QUEUED` covers the window between enqueue and provider acknowledgement and
- * `RECEIVED` is used for inbound messages.
- */
-export type DeliveryState = "RECEIVED" | "QUEUED" | "SENT" | "FAILED";
-
-/** ASSUMPTION: who authored a message, so the UI can tell AI from human replies. */
-export type MessageAuthor = "CUSTOMER" | "AI" | "HUMAN";
-
-export type ConnectionStatus = "CONNECTED" | "DISCONNECTED" | "PAIRING" | "ERROR";
-
-/** ASSUMPTION: why automation was paused. `MANUAL` = a person took over. */
-export type HandoffReason =
-  | "AI_UNCERTAIN"
-  | "SENSITIVE_TOPIC"
-  | "PAYMENT"
-  | "HANDOFF_RULE"
-  | "SPEND_CAP"
-  | "MANUAL";
-
-/** ASSUMPTION: Handoff / AuditEvent `actionType` values for conversations. */
-export type HandoffAction = "AI_HANDOFF" | "TAKEOVER" | "RESUME";
+export type ConnectionStatus = "DISCONNECTED" | "CONNECTING" | "WAITING_QR" | "CONNECTED";
 
 // ---------------------------------------------------------------------------
-// Identity & tenancy
+// Identity & workspaces
 // ---------------------------------------------------------------------------
 
-/** Minimal user reference embedded in other records (actor, assignee…). */
-export interface UserSummary {
+export interface UserRef {
   id: string;
   name: string;
 }
 
-export interface CurrentUser extends UserSummary {
+export interface CurrentUser extends UserRef {
   email: string;
 }
 
-export interface Membership {
-  businessId: string;
-  businessName: string;
+export interface BusinessMembership {
+  id: string;
+  name: string;
+  slug: string;
   role: Role;
 }
 
-/** ASSUMPTION: GET /api/me response. */
+/** POST /auth/login, GET /auth/me. */
 export interface SessionDTO {
   user: CurrentUser;
-  memberships: Membership[];
+  businesses: BusinessMembership[];
 }
 
-export interface WorkspaceMember extends UserSummary {
+export interface Member extends UserRef {
+  email: string;
   role: Role;
+  joinedAt: ISODateString;
 }
 
 // ---------------------------------------------------------------------------
@@ -88,129 +87,208 @@ export interface WorkspaceMember extends UserSummary {
 
 export interface Lead {
   id: string;
-  businessId: string;
-  /** WhatsApp identifier (E.164 number without "+", as Baileys reports it). */
-  waIdentifier: string;
   name: string | null;
-  /**
-   * ASSUMPTION: the customer's WhatsApp profile photo, served or proxied by the
-   * backend (never a WhatsApp CDN link, which expires). null = show initials.
-   */
-  avatarUrl: string | null;
-  status: LeadStatus;
-  assignedUser: UserSummary | null;
-  followUpDueAt: ISODateString | null;
+  /** The customer's WhatsApp profile name. */
+  profileName: string | null;
+  /** name, else WhatsApp name, else phone. */
+  displayName: string | null;
+  /** Digits only, international format without "+". */
+  phone: string | null;
   source: string | null;
+  status: LeadStatus;
+  statusSetBy: UserRef | null;
+  statusSetByAutomation: boolean;
+  statusSetAt: ISODateString | null;
+  assignee: UserRef | null;
+  followUpDueAt: ISODateString | null;
+  followUpState: FollowUpState;
   notes: string | null;
-  /** ASSUMPTION: actor + time of the latest status change (FR-12). */
-  statusChangedBy: UserSummary | null;
-  statusChangedAt: ISODateString | null;
-  createdAt: ISODateString;
-  updatedAt: ISODateString;
+  /** Replies (courses) the customer asked about, by reply title. */
+  interests: string[];
+  firstContactAt: ISODateString;
+  lastMessageAt: ISODateString | null;
+  /**
+   * Frontend-only for now: the backend has no photo field (docs/api-contract.md
+   * asks for one). Mock data fills it; the real API leaves it undefined, so
+   * avatars fall back to initials.
+   */
+  avatarUrl?: string | null;
 }
 
 export interface Conversation {
   id: string;
-  businessId: string;
-  leadId: string;
-  isAutomationPaused: boolean;
-  /**
-   * The person who paused automation. `null` while paused means the AI/system
-   * handed off and nobody has claimed the conversation yet ("needs human").
-   */
-  pausedBy: UserSummary | null;
-  pausedAt: ISODateString | null;
-  handoffReason: HandoffReason | null;
-  /** ASSUMPTION: last explicit resume, shown in the takeover bar (FR-10). */
-  lastResumedBy: UserSummary | null;
-  lastResumedAt: ISODateString | null;
-}
-
-export interface MessagePreview {
-  body: string;
-  direction: MessageDirection;
-  author: MessageAuthor;
-  deliveryState: DeliveryState;
-  createdAt: ISODateString;
-}
-
-export interface ConversationSummary extends Conversation {
-  lastMessage: MessagePreview | null;
-}
-
-/** ASSUMPTION: dashboard rows are returned pre-joined (lead + conversation). */
-export interface LeadListItem {
-  lead: Lead;
-  conversation: ConversationSummary | null;
-}
-
-export interface Message {
-  id: string;
-  businessId: string;
-  conversationId: string;
-  direction: MessageDirection;
-  author: MessageAuthor;
-  /** Set when author is HUMAN. */
-  sentBy: UserSummary | null;
-  body: string;
-  deliveryState: DeliveryState;
-  /** Human-readable reason when deliveryState is FAILED. */
-  failureReason: string | null;
-  createdAt: ISODateString;
-}
-
-export interface HandoffEvent {
-  id: string;
-  businessId: string;
-  conversationId: string;
-  action: HandoffAction;
-  /** `null` = the AI/system performed the action. */
-  actor: UserSummary | null;
-  reason: HandoffReason | null;
-  createdAt: ISODateString;
-}
-
-export interface ConversationDetail {
-  conversation: Conversation;
+  state: ConversationState;
+  mode: AutomationMode;
+  /** Shown under "Needs a person", e.g. `Asked about "payment"`. */
+  handoffReason: string | null;
+  modeChangedAt: ISODateString | null;
+  takenOverBy: UserRef | null;
+  closedAt: ISODateString | null;
+  lastMessageAt: ISODateString | null;
   lead: Lead;
 }
 
-// ---------------------------------------------------------------------------
-// AI settings (business context the AI answers from)
-// ---------------------------------------------------------------------------
-
-/** ASSUMPTION: how the AI words its replies. */
-export type AiTone = "FRIENDLY" | "PROFESSIONAL" | "PLAYFUL";
-
-export interface CatalogItem {
-  id: string;
-  name: string;
-  /** Free text so owners can write "₦18,500" or "from ₦9,500". */
-  price: string;
-  details: string;
+export interface LastMessage {
+  text: string;
+  senderType: SenderType;
+  senderName: string | null;
+  sendState: SendState;
+  createdAt: ISODateString;
 }
 
-export interface FaqItem {
-  id: string;
-  question: string;
-  answer: string;
+/** GET /conversations item. */
+export interface ConversationListItem extends Conversation {
+  lastMessage: LastMessage | null;
+  /** The latest outbound message failed ("Last reply not sent"). */
+  lastReplyFailed: boolean;
 }
 
-/**
- * ASSUMPTION: the business information the AI uses to answer customers
- * (GET/PUT /businesses/:id/ai-context). Owners edit it; staff can read it.
- */
-export interface BusinessContext {
-  businessId: string;
-  about: string;
-  catalog: CatalogItem[];
-  faqs: FaqItem[];
-  hours: string;
-  deliveryAndPayment: string;
-  tone: AiTone;
-  greeting: string;
-  /** Words or phrases that always send the chat to a person. */
-  handoffTopics: string[];
+export interface TimelineMessage {
+  kind: "message";
+  id: string;
+  createdAt: ISODateString;
+  direction: Direction;
+  senderType: SenderType;
+  sender: UserRef | null;
+  text: string;
+  messageType: string;
+  sendState: SendState;
+  error: string | null;
+}
+
+export interface TimelineEvent {
+  kind: "event";
+  id: string;
+  createdAt: ISODateString;
+  type: EventType;
+  /** null = the system did it. */
+  actor: UserRef | null;
+  detail: string | null;
+}
+
+export type TimelineItem = TimelineMessage | TimelineEvent;
+
+/** GET /conversations/:id */
+export interface ConversationDetail extends Conversation {
+  timeline: TimelineItem[];
+}
+
+/** GET /conversations/summary */
+export interface ConversationSummary {
+  needsPerson: number;
+  personHandling: number;
+  statusCounts: Record<LeadStatus, number>;
+  total: number;
+}
+
+/** GET /leads/follow-ups item. */
+export interface FollowUpItem extends Lead {
+  conversationId: string | null;
+}
+
+// ---------------------------------------------------------------------------
+// Reply library & settings
+// ---------------------------------------------------------------------------
+
+export interface Reply {
+  id: string;
+  title: string;
+  /** Sent exactly as written (WhatsApp formatting like *bold* is kept). */
+  body: string;
+  /** Name in the welcome menu. */
+  menuLabel: string;
+  menuOrder: number;
+  /** Higher first when several replies match one message. */
+  priority: number;
+  active: boolean;
   updatedAt: ISODateString;
-  updatedBy: UserSummary | null;
+  /** Normalised (lowercase, no punctuation), sorted. */
+  keywords: string[];
+}
+
+export type ReplyOutcome = "replies" | "menu" | "handoff" | "opt_out" | "none";
+
+/** POST /replies/test */
+export interface ReplyTestResult {
+  outcome: ReplyOutcome;
+  reason: string | null;
+  messages: { replyId?: string; title?: string; matchedKeyword?: string; text: string }[];
+}
+
+export type Weekday = "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
+
+export interface OpeningHours {
+  open: string; // "09:00"
+  close: string; // "17:00"
+}
+
+export type AfterHoursMode = "REPLIES_CONTINUE" | "AWAY_ONLY";
+
+export interface SourceRule {
+  phrase: string;
+  source: string;
+}
+
+/** GET/PATCH /settings */
+export interface BusinessSettings {
+  businessId: string;
+  autoReplyEnabled: boolean;
+  welcomeMenuIntro: string;
+  handoffMessage: string;
+  handoffKeywords: string[];
+  optOutKeywords: string[];
+  greetingKeywords: string[];
+  replyCooldownMinutes: number;
+  groupingDelaySeconds: number;
+  maxRepliesPerMessage: number;
+  messageRetentionDays: number;
+  businessHoursEnabled: boolean;
+  timezone: string;
+  businessHours: Partial<Record<Weekday, OpeningHours | null>>;
+  afterHoursMode: AfterHoursMode;
+  afterHoursMessage: string;
+  sourceRules: SourceRule[];
+  updatedAt: ISODateString;
+}
+
+// ---------------------------------------------------------------------------
+// WhatsApp connection & stats
+// ---------------------------------------------------------------------------
+
+export interface WhatsAppConnection {
+  status: ConnectionStatus;
+  phone: string | null;
+  connectedAt: ISODateString | null;
+  lastError: string | null;
+  /** PNG data URL to scan while status is WAITING_QR; refreshes about every 20 seconds. */
+  qr: string | null;
+}
+
+export type StatsPeriod = "today" | "7d" | "30d";
+
+/** GET /stats */
+export interface Stats {
+  period: StatsPeriod;
+  since: ISODateString;
+  leads: {
+    /** Missing statuses mean zero. */
+    byStatus: Partial<Record<LeadStatus, number>>;
+    newInPeriod: number;
+  };
+  needsPerson: number;
+  connection: { status: ConnectionStatus; phone: string | null; lastError: string | null };
+  messages: { inbound: number; automatedSent: number; staffSent: number; failed: number };
+  automation: { repliesSent: number; menusSent: number; handoffs: number; afterHours: number };
+  topReplies: { replyId: string | null; title: string; count: number }[];
+}
+
+/** GET /stats/unmatched item. */
+export interface UnmatchedMessage {
+  id: string;
+  /** MENU = first time (menu sent); HANDOFF = still not understood after the menu. */
+  outcome: "MENU" | "HANDOFF";
+  text: string;
+  receivedAt: ISODateString;
+  conversationId: string;
+  leadName: string | null;
 }

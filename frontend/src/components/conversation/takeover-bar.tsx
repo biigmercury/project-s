@@ -1,10 +1,9 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { Bot, Hand, Play, Siren } from "lucide-react";
+import { Archive, ArchiveRestore, Hand, Play, Siren, Zap } from "lucide-react";
 import type { Conversation } from "@/lib/api/types";
 import { describeError } from "@/lib/api/errors";
-import { HANDOFF_REASON_LABEL } from "@/lib/domain/card-tone";
 import { formatRelativeShort } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { Button } from "@/components/ui/button";
@@ -15,63 +14,68 @@ interface TakeoverBarProps {
   conversation: Conversation;
   currentUserId: string;
   canTakeOver: boolean;
-  takingOver: boolean;
-  resuming: boolean;
+  busy: "takeover" | "resume" | "close" | "reopen" | null;
   error: unknown;
   onTakeOver: () => void;
   onResume: () => void;
+  onClose: () => void;
+  onReopen: () => void;
 }
 
-type Mode = "ai_active" | "needs_human" | "mine" | "someone_else";
+type Mode = "auto" | "closed" | "needs_person" | "mine" | "someone_else";
 
-function modeOf(conversation: Conversation, currentUserId: string): Mode {
-  if (!conversation.isAutomationPaused) return "ai_active";
-  if (!conversation.pausedBy) return "needs_human";
-  return conversation.pausedBy.id === currentUserId ? "mine" : "someone_else";
+function modeOf(c: Conversation, currentUserId: string): Mode {
+  if (c.mode === "NEEDS_PERSON") return "needs_person";
+  if (c.mode === "HUMAN") return c.takenOverBy?.id === currentUserId ? "mine" : "someone_else";
+  return c.closedAt ? "closed" : "auto";
 }
 
 /**
  * The automation lock (FR-10). State always comes from the server response,
- * never flipped optimistically, so the UI can't claim the AI is paused when it isn't.
+ * never flipped optimistically, so the UI can't claim auto-reply is paused when it isn't.
  */
 export function TakeoverBar({
   conversation,
   currentUserId,
   canTakeOver,
-  takingOver,
-  resuming,
+  busy,
   error,
   onTakeOver,
   onResume,
+  onClose,
+  onReopen,
 }: TakeoverBarProps) {
   const [confirm, setConfirm] = useState<"resume" | "takeover_from" | null>(null);
   const mode = modeOf(conversation, currentUserId);
-  const busy = takingOver || resuming;
-  const reason =
-    conversation.handoffReason && conversation.handoffReason !== "MANUAL"
-      ? HANDOFF_REASON_LABEL[conversation.handoffReason]
-      : null;
+  const since = conversation.modeChangedAt ? formatRelativeShort(conversation.modeChangedAt) : null;
+  // A teammate replying in the WhatsApp phone app pauses auto-reply with no person attached.
+  const handler = conversation.takenOverBy?.name ?? "Someone, from the WhatsApp app,";
 
   const config: Record<Mode, { icon: ReactNode; title: string; detail: ReactNode; className: string; iconClass: string }> = {
-    ai_active: {
-      icon: <Bot className="size-4" aria-hidden />,
-      title: "AI is replying automatically",
-      detail: conversation.lastResumedBy
-        ? `Resumed by ${conversation.lastResumedBy.id === currentUserId ? "you" : conversation.lastResumedBy.name}${conversation.lastResumedAt ? ` · ${formatRelativeShort(conversation.lastResumedAt)}` : ""}`
-        : "Take over to pause the AI and reply yourself.",
+    auto: {
+      icon: <Zap className="size-4" aria-hidden />,
+      title: "Auto-reply is on",
+      detail: "Your approved replies go out automatically. Take over to reply yourself.",
       className: "bg-lime-soft/70 ring-1 ring-inset ring-lime-strong/40",
       iconClass: "bg-lime text-on-lime",
     },
-    needs_human: {
+    closed: {
+      icon: <Archive className="size-4" aria-hidden />,
+      title: "This conversation is closed",
+      detail: `Closed ${conversation.closedAt ? formatRelativeShort(conversation.closedAt) : ""}. Reopen it to keep it on the dashboard.`,
+      className: "bg-surface-2 ring-1 ring-inset ring-line",
+      iconClass: "bg-surface-3 text-ink-muted",
+    },
+    needs_person: {
       icon: <Siren className="size-4 animate-pulse-dot" aria-hidden />,
-      title: "AI paused: this conversation needs a person",
+      title: "Auto-reply paused: this conversation needs a person",
       detail: (
         <>
-          {reason ?? "The AI couldn't answer safely."}
-          {conversation.pausedAt ? (
+          {conversation.handoffReason ?? "The customer needs a reply from your team."}
+          {conversation.modeChangedAt ? (
             <>
               {" · "}
-              <WaitingFor since={conversation.pausedAt} prefix="customer waiting" className="font-medium" />
+              <WaitingFor since={conversation.modeChangedAt} prefix="customer waiting" className="font-medium" />
             </>
           ) : null}
         </>
@@ -83,19 +87,20 @@ export function TakeoverBar({
     mine: {
       icon: <Hand className="size-4" aria-hidden />,
       title: "You're handling this conversation",
-      detail: `AI is paused${conversation.pausedAt ? ` since ${formatRelativeShort(conversation.pausedAt)}` : ""}. It won't reply until you resume it.`,
+      detail: `Auto-reply is paused${since ? ` since ${since}` : ""}. Nothing is sent automatically until you resume it.`,
       className: "bg-surface ring-1 ring-inset ring-line-strong",
       iconClass: "bg-ink text-canvas",
     },
     someone_else: {
       icon: <Hand className="size-4" aria-hidden />,
-      title: `${conversation.pausedBy?.name ?? "A teammate"} is handling this conversation`,
-      detail: `AI is paused${conversation.pausedAt ? ` since ${formatRelativeShort(conversation.pausedAt)}` : ""}.`,
+      title: `${handler} is handling this conversation`,
+      detail: `Auto-reply is paused${since ? ` since ${since}` : ""}.`,
       className: "bg-surface ring-1 ring-inset ring-line-strong",
       iconClass: "bg-ink text-canvas",
     },
   };
   const current = config[mode];
+  const disabled = busy !== null;
 
   return (
     // Compact strip: the chat below is the main element of this screen.
@@ -113,32 +118,42 @@ export function TakeoverBar({
 
         {canTakeOver ? (
           <div className="flex shrink-0 flex-wrap gap-2">
-            {mode === "ai_active" ? (
-              <Button variant="primary" size="sm" onClick={onTakeOver} loading={takingOver} disabled={busy} icon={<Hand className="size-4" aria-hidden />}>
-                Pause AI &amp; take over
+            {mode === "auto" ? (
+              <>
+                <Button variant="ghost" size="sm" onClick={onClose} loading={busy === "close"} disabled={disabled} icon={<Archive className="size-4" aria-hidden />}>
+                  Close
+                </Button>
+                <Button variant="primary" size="sm" onClick={onTakeOver} loading={busy === "takeover"} disabled={disabled} icon={<Hand className="size-4" aria-hidden />}>
+                  Take over
+                </Button>
+              </>
+            ) : null}
+            {mode === "closed" ? (
+              <Button variant="primary" size="sm" onClick={onReopen} loading={busy === "reopen"} disabled={disabled} icon={<ArchiveRestore className="size-4" aria-hidden />}>
+                Reopen
               </Button>
             ) : null}
-            {mode === "needs_human" ? (
-              <Button variant="primary" size="sm" onClick={onTakeOver} loading={takingOver} disabled={busy} icon={<Hand className="size-4" aria-hidden />}>
+            {mode === "needs_person" ? (
+              <Button variant="primary" size="sm" onClick={onTakeOver} loading={busy === "takeover"} disabled={disabled} icon={<Hand className="size-4" aria-hidden />}>
                 Take over
               </Button>
             ) : null}
             {mode === "someone_else" ? (
-              <Button variant="primary" size="sm" onClick={() => setConfirm("takeover_from")} disabled={busy} icon={<Hand className="size-4" aria-hidden />}>
+              <Button variant="primary" size="sm" onClick={() => setConfirm("takeover_from")} disabled={disabled} icon={<Hand className="size-4" aria-hidden />}>
                 Take over
               </Button>
             ) : null}
-            {mode !== "ai_active" ? (
+            {mode === "needs_person" || mode === "mine" || mode === "someone_else" ? (
               <Button
                 // Lime only when you're handling it. When a teammate is, resuming
                 // takes the chat from them, so it shouldn't be the loudest button.
                 variant={mode === "mine" ? "primary" : "ghost"}
                 size="sm"
                 onClick={() => setConfirm("resume")}
-                disabled={busy}
+                disabled={disabled}
                 icon={<Play className="size-4" aria-hidden />}
               >
-                Resume AI
+                Resume auto-reply
               </Button>
             ) : null}
           </div>
@@ -153,10 +168,10 @@ export function TakeoverBar({
 
       <ConfirmDialog
         open={confirm === "resume"}
-        title="Resume AI replies?"
-        description="The AI will answer this customer's next message automatically, using your business information. You can take over again at any time."
-        confirmLabel="Resume AI"
-        loading={resuming}
+        title="Resume auto-reply?"
+        description="Your approved replies will go out automatically for this customer's next messages. Messages that came in while a person had the chat won't be answered automatically. You can take over again at any time."
+        confirmLabel="Resume auto-reply"
+        loading={busy === "resume"}
         onCancel={() => setConfirm(null)}
         onConfirm={() => {
           onResume();
@@ -165,10 +180,10 @@ export function TakeoverBar({
       />
       <ConfirmDialog
         open={confirm === "takeover_from"}
-        title={`Take over from ${conversation.pausedBy?.name ?? "your teammate"}?`}
+        title={`Take over from ${conversation.takenOverBy?.name ?? "your teammate"}?`}
         description="They're currently handling this conversation. Only one person can reply at a time; you'll become the person handling it."
         confirmLabel="Take over"
-        loading={takingOver}
+        loading={busy === "takeover"}
         onCancel={() => setConfirm(null)}
         onConfirm={() => {
           onTakeOver();

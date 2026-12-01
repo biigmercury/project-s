@@ -1,13 +1,15 @@
-import { Bot, CircleCheckBig, CircleSlash, Hand, Siren, type LucideIcon } from "lucide-react";
-import type { CardTone } from "@/lib/domain/card-tone";
+import { Archive, CircleCheckBig, CircleSlash, Hand, Siren, Zap, type LucideIcon } from "lucide-react";
+import type { ConversationState } from "@/lib/api/types";
+import { getCardTone, STATE_TITLE, type CardTone } from "@/lib/domain/card-tone";
 import { cn } from "@/lib/cn";
 
-export const TONE_ICON: Record<CardTone, LucideIcon> = {
-  needs_human: Siren,
-  won: CircleCheckBig,
-  closed: CircleSlash,
-  human_active: Hand,
-  ongoing: Bot,
+export const STATE_ICON: Record<ConversationState, LucideIcon> = {
+  NEEDS_PERSON: Siren,
+  PERSON_HANDLING: Hand,
+  AUTO_REPLYING: Zap,
+  CONVERTED: CircleCheckBig,
+  LOST: CircleSlash,
+  CLOSED: Archive,
 };
 
 const TONE_TEXT_CLASS: Record<CardTone, string> = {
@@ -27,43 +29,19 @@ const TONE_TEXT_ON_DARK: Record<CardTone, string> = {
   ongoing: "text-white/65",
 };
 
-/** Plain-language tone name, also used for the dashboard row headings. */
-export const TONE_TITLE: Record<CardTone, string> = {
-  needs_human: "Needs a person",
-  human_active: "Person handling",
-  ongoing: "AI replying",
-  won: "Converted",
-  closed: "Lost / opted out",
-};
-
-function toneText(tone: CardTone, handlerLabel?: string): string {
-  switch (tone) {
-    case "needs_human":
-      return "Needs a person";
-    case "won":
-      return "Converted";
-    case "closed":
-      return "Closed";
-    case "human_active":
-      return handlerLabel ?? "Person handling";
-    case "ongoing":
-      return "AI replying";
-  }
-}
-
 /**
- * Text label for a card tone, so colour is never the only signal
+ * Text label for a conversation state, so colour is never the only signal
  * (colour-blind users, screen readers).
  */
 export function ToneLabel({
-  tone,
+  state,
   handlerLabel,
   showIcon = true,
   onDark = false,
   className,
 }: {
-  tone: CardTone;
-  /** e.g. "You're handling" / "Tunde is handling", for `human_active`. */
+  state: ConversationState;
+  /** e.g. "You're handling" / "Tunde is handling", for PERSON_HANDLING. */
   handlerLabel?: string;
   /** Off when the icon is already shown elsewhere (e.g. the card notch). */
   showIcon?: boolean;
@@ -71,7 +49,8 @@ export function ToneLabel({
   onDark?: boolean;
   className?: string;
 }) {
-  const Icon = TONE_ICON[tone];
+  const Icon = STATE_ICON[state];
+  const tone = getCardTone(state);
   return (
     <span
       className={cn(
@@ -81,7 +60,7 @@ export function ToneLabel({
       )}
     >
       {showIcon ? <Icon className="size-3.5" aria-hidden /> : null}
-      {toneText(tone, handlerLabel)}
+      {state === "PERSON_HANDLING" && handlerLabel ? handlerLabel : STATE_TITLE[state]}
     </span>
   );
 }

@@ -2,17 +2,13 @@
 
 import { useMemo, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import type { LeadListItem } from "@/lib/api/types";
-import { CARD_TONE_PRIORITY, getCardTone, type CardTone } from "@/lib/domain/card-tone";
+import type { ConversationListItem, ConversationState } from "@/lib/api/types";
+import { getCardTone, STATE_ORDER, STATE_TITLE, type CardTone } from "@/lib/domain/card-tone";
 import { cn } from "@/lib/cn";
 import { useOverflowFade } from "@/lib/use-overflow-fade";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LeadCard } from "./lead-card";
-import { TONE_ICON, TONE_TITLE } from "./tone-label";
-
-const ROW_ORDER = (Object.keys(CARD_TONE_PRIORITY) as CardTone[]).sort(
-  (a, b) => CARD_TONE_PRIORITY[a] - CARD_TONE_PRIORITY[b],
-);
+import { STATE_ICON } from "./tone-label";
 
 const ROW_ICON_CLASS: Record<CardTone, string> = {
   needs_human: "bg-danger text-on-danger",
@@ -26,26 +22,23 @@ const ROW_ICON_CLASS: Record<CardTone, string> = {
 const CARD_WIDTH = "w-[78vw] max-w-[19rem] sm:w-[19rem]";
 
 /**
- * Leads grouped into one row per conversation state, most urgent first.
- * Each row scrolls sideways (swipe on phones, arrows or trackpad on desktop).
- * Rows are built from the leads loaded so far; empty rows are left out.
+ * Conversations grouped into one row per state (the backend's `state`), most
+ * urgent first. Each row scrolls sideways (swipe on phones, arrows or trackpad
+ * on desktop). Rows are built from what's loaded so far; empty rows are left out.
  */
-export function LeadRows({ items, currentUserId }: { items: LeadListItem[]; currentUserId: string }) {
+export function LeadRows({ items, currentUserId }: { items: ConversationListItem[]; currentUserId: string }) {
   const rows = useMemo(() => {
-    const byTone = new Map<CardTone, LeadListItem[]>();
-    for (const item of items) {
-      const tone = getCardTone(item.lead, item.conversation);
-      byTone.set(tone, [...(byTone.get(tone) ?? []), item]);
-    }
-    return ROW_ORDER.filter((tone) => byTone.has(tone)).map((tone) => ({ tone, items: byTone.get(tone)! }));
+    const byState = new Map<ConversationState, ConversationListItem[]>();
+    for (const item of items) byState.set(item.state, [...(byState.get(item.state) ?? []), item]);
+    return STATE_ORDER.filter((state) => byState.has(state)).map((state) => ({ state, items: byState.get(state)! }));
   }, [items]);
 
   return (
     <div className="space-y-7">
       {rows.map((row) => (
-        <LeadRow key={row.tone} tone={row.tone} count={row.items.length}>
+        <LeadRow key={row.state} state={row.state} count={row.items.length}>
           {row.items.map((item) => (
-            <li key={item.lead.id} className={cn(CARD_WIDTH, "shrink-0 snap-start")}>
+            <li key={item.id} className={cn(CARD_WIDTH, "shrink-0 snap-start")}>
               <LeadCard item={item} currentUserId={currentUserId} />
             </li>
           ))}
@@ -55,10 +48,12 @@ export function LeadRows({ items, currentUserId }: { items: LeadListItem[]; curr
   );
 }
 
-function LeadRow({ tone, count, children }: { tone: CardTone; count: number; children: ReactNode }) {
+function LeadRow({ state, count, children }: { state: ConversationState; count: number; children: ReactNode }) {
   const { ref, style, edges } = useOverflowFade<HTMLUListElement>();
-  const Icon = TONE_ICON[tone];
-  const headingId = `row-${tone}`;
+  const Icon = STATE_ICON[state];
+  const tone: CardTone = getCardTone(state);
+  const title = STATE_TITLE[state];
+  const headingId = `row-${state}`;
 
   function scroll(direction: 1 | -1) {
     const el = ref.current;
@@ -72,15 +67,15 @@ function LeadRow({ tone, count, children }: { tone: CardTone; count: number; chi
           <span aria-hidden className={cn("flex size-6 items-center justify-center rounded-full", ROW_ICON_CLASS[tone])}>
             <Icon className="size-3.5" />
           </span>
-          {TONE_TITLE[tone]}
+          {title}
           <span className="rounded-full bg-surface-3 px-2 py-0.5 text-xs text-ink-muted tabular-nums">{count}</span>
         </h2>
         {edges.start || edges.end ? (
           <div className="ml-auto hidden gap-1 md:flex">
-            <RowButton label={`Scroll ${TONE_TITLE[tone]} back`} disabled={!edges.start} onClick={() => scroll(-1)}>
+            <RowButton label={`Scroll ${title} back`} disabled={!edges.start} onClick={() => scroll(-1)}>
               <ChevronLeft className="size-4" aria-hidden />
             </RowButton>
-            <RowButton label={`Scroll ${TONE_TITLE[tone]} forward`} disabled={!edges.end} onClick={() => scroll(1)}>
+            <RowButton label={`Scroll ${title} forward`} disabled={!edges.end} onClick={() => scroll(1)}>
               <ChevronRight className="size-4" aria-hidden />
             </RowButton>
           </div>
