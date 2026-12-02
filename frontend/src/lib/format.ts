@@ -149,3 +149,16 @@ export function fromDateTimeLocalValue(value: string): ISODateString | null {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
+
+/**
+ * One-line preview of a WhatsApp-formatted message: drops the *bold*, _italic_
+ * and ~strike~ markers and collapses line breaks ("*Cost:* N70,000" → "Cost: N70,000").
+ */
+export function plainPreview(text: string): string {
+  return text
+    .replace(/\*([^*\n]+)\*/g, "$1")
+    .replace(/(^|\s)_([^_\n]+)_(?=\s|$)/g, "$1$2")
+    .replace(/~([^~\n]+)~/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+}

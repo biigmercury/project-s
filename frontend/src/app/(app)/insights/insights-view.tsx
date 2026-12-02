@@ -20,6 +20,8 @@ const PERIODS: { value: StatsPeriod; label: string }[] = [
   { value: "30d", label: "Last 30 days" },
 ];
 
+const plural = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
+
 function parsePeriod(value: string | null): StatsPeriod {
   return value === "today" || value === "30d" ? value : "7d";
 }
@@ -92,13 +94,13 @@ export function InsightsView() {
             <StatTile
               label="Customer messages"
               value={data.messages.inbound.toLocaleString()}
-              note={`${data.messages.staffSent.toLocaleString()} replies from your team`}
+              note={`${plural(data.messages.staffSent, "reply", "replies")} from your team`}
             />
             <StatTile
               label="Auto-replies sent"
               value={data.messages.automatedSent.toLocaleString()}
               tone={data.messages.failed > 0 ? "alert" : "neutral"}
-              note={data.messages.failed > 0 ? `${data.messages.failed} messages failed to send` : "None failed"}
+              note={data.messages.failed > 0 ? `${plural(data.messages.failed, "message", "messages")} failed to send` : "None failed"}
             />
             <StatTile
               label="Needs a person now"

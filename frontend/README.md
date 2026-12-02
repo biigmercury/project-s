@@ -1,59 +1,78 @@
-# AI Business Automation Platform — Frontend
+# Skillboost Platform — Frontend
 
-Dashboard for managing WhatsApp leads and conversations, AI handoffs and
-manual follow-ups. MVP sprint 25 Nov – 4 Dec 2026.
+Dashboard for the WhatsApp Business Automation Platform: leads and
+conversations, keyword auto-replies (the business's own approved replies,
+nothing generated), human takeover, manual follow-ups, the reply library and
+basic summaries. MVP sprint 25 Nov – 4 Dec 2026. Lives in `frontend/` of the
+project-s repo; the API is `backend/` (see `backend/API.md`).
 
 **Stack:** Next.js 16 (App Router, Cache Components) · React 19 · TypeScript
-(strict) · Tailwind CSS v4 · TanStack Query · lucide-react.
+(strict) · Tailwind CSS v4 · TanStack Query · lucide-react · Poppins.
 
 ## Run it
 
 ```bash
 npm install
-cp .env.example .env.local   # defaults to mock data
+cp .env.example .env.local   # mock data by default
 npm run dev                  # http://localhost:3000
+```
+
+Against the real backend: run the API (`npm run dev:api` in `backend/`, port
+4000, with `CORS_ORIGIN=http://localhost:3000`), then set in `.env.local`:
+
+```
+NEXT_PUBLIC_API_MODE=http
+NEXT_PUBLIC_API_BASE_URL=http://localhost:4000
 ```
 
 Checks: `npx tsc --noEmit` · `npm run lint` · `npm test` · `npm run build`
 
 ## Tests
 
-- **Unit (Vitest):** `npm test` (or `npm run test:watch`). Covers the pure logic
-  next to the code it tests (`*.test.ts`): card tone, URL filters, follow-up
-  grouping, CSV export and the sign-in redirect guard. Builders live in `src/test/`.
+- **Unit (Vitest):** `npm test` (or `npm run test:watch`). Pure logic next to
+  the code it tests (`*.test.ts`): card tone, URL filters, follow-up grouping
+  and actions, follow-up presets, waiting-time wording, the sign-in redirect
+  guard. Builders shaped like API responses live in `src/test/`.
 - **End-to-end (Playwright):** `npm run test:e2e`. Builds the app and serves it
   on port 3100 in mock mode, so it runs alongside `npm run dev`. Covers human
-  takeover (take over → reply → resume AI) and sign-in with a return path.
-  Locally it uses the installed Microsoft Edge; on CI run
+  takeover (take over → reply → resume auto-reply) and password sign-in with a
+  return path. Locally it uses the installed Microsoft Edge; on CI run
   `npx playwright install chromium` first.
 
 ## Mock mode
 
-With `NEXT_PUBLIC_API_MODE=mock` the app runs on an in-memory backend that
-follows the API contract (tenant checks, validation, async delivery states).
-**Sign-in (mock):** go to `/sign-in`, enter `amara@example.com`, `tunde@example.com`
-or `chidi@example.com`, then press **Open the sign-in link** (no email is sent).
-Any other address signs in with no workspace. Sign out from the avatar menu
-(top right). Signed-in/out state survives a reload; the rest of the data resets.
+With `NEXT_PUBLIC_API_MODE=mock` the app runs on an in-memory copy of the
+backend: same endpoints, shapes, rules and error messages, the same keyword
+matcher (`src/lib/domain/matcher.ts`, copied from the backend), and Skillboost
+data with the founder's five course replies. Data resets on reload; the
+signed-in user doesn't.
+
+**Sign in:** `amara@example.com` (owner of Skillboost), `tunde@example.com`
+(staff) or `chidi@example.com` (owner of the isolation test business), password
+`skillboost1`.
 
 The flask button (bottom-left) opens **Mock controls**:
 
-- switch user: Amara (Owner of Glow, Staff of Kola), Tunde (Staff), Chidi (Owner of Kola)
-- send a customer message: mentioning payment/refund/allergy makes the AI hand off
+- switch user without signing in again
+- send a message as a customer: course keywords get their reply, "hi" or
+  anything unknown gets the welcome menu, "agent" / "payment" / "I have paid"
+  hand off, "stop" opts out
+- "scan" the WhatsApp QR code after pressing Connect in Settings
 - force the next request or outbound send to fail; adjust latency
 - reset data
-
-Set `NEXT_PUBLIC_API_MODE=http` to call the real API instead.
 
 ## Structure
 
 ```
 src/
-  app/sign-in/               magic-link sign-in (outside the app shell)
+  app/sign-in/               email + password sign-in (outside the app shell)
   app/(app)/                 routes behind the app shell
     dashboard/               leads & conversations (FR-08, 12, 13)
     conversations/[id]/      conversation + human takeover (FR-09, 10)
     follow-ups/              follow-up queue, grouped by due day (FR-11)
+    replies/                 reply library, welcome/hand-off messages, tester (FR-03, 18)
+    insights/                stats and unmatched messages (FR-17)
+    settings/                WhatsApp connection and auto-reply settings (FR-04)
     error.tsx                fallback for unexpected errors inside the shell
   app/not-found.tsx          branded 404 for unknown URLs
   components/
@@ -69,7 +88,7 @@ src/
     session/                 session/workspace context, role permissions
   test/                      unit-test builders
 e2e/                         Playwright specs
-docs/api-contract.md         assumptions to confirm with the Lead Developer
+docs/api-contract.md         how screens use backend/API.md, open questions
 ```
 
 ## Look and feel
@@ -81,18 +100,19 @@ self-hosted via `@fontsource/poppins`.
 
 ## Dashboard rows and cards
 
-Leads are grouped into one row per conversation state, most urgent first; each
-row scrolls sideways (swipe on phones, arrows on desktop). Cards are always
-dark: black, a thin "steam" haze, then the state's accent in the bottom-right
-corner. The notch holds the state icon.
+Conversations are grouped into one row per `state` from the backend, most
+urgent first; each row scrolls sideways (swipe on phones, arrows on desktop).
+Cards are always dark: black, a thin "steam" haze, then the state's accent in
+the bottom-right corner. The notch holds the state icon.
 
-| Row | Accent | Rule |
+| Row (`state`) | Accent | Meaning |
 |---|---|---|
-| Needs a person | red | `isAutomationPaused && pausedBy === null` |
-| Person handling | white / steel | paused with `pausedBy` set |
-| AI replying | soft lime | default |
-| Converted | lime | `status === CONVERTED` |
-| Lost / opted out | none | `LOST` or `OPTED_OUT` |
+| Needs a person (`NEEDS_PERSON`) | red | auto-reply handed off; nobody has taken over |
+| Person handling (`PERSON_HANDLING`) | white / steel | a team member took over |
+| Auto-replying (`AUTO_REPLYING`) | soft lime | approved replies go out automatically |
+| Converted (`CONVERTED`) | lime | lead marked Converted |
+| Lost / opted out (`LOST`) | none | lead Lost or Opted-out |
+| Closed (`CLOSED`) | none | conversation closed |
 
 "Needs a person" takes precedence over every other state. Each card also shows
 a text label and icon, so colour is never the only signal. Red cards show how

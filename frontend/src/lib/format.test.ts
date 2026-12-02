@@ -17,3 +17,13 @@ describe("formatWaiting", () => {
     expect(formatWaiting(ago(minutes), now)).toBe(expected);
   });
 });
+
+describe("plainPreview", () => {
+  it("drops WhatsApp markers and line breaks for one-line previews", async () => {
+    const { plainPreview } = await import("./format");
+    expect(plainPreview("*Hi, thanks for your interest.*\n\n*Cost: N70,000*\n_soon_ ~old~")).toBe(
+      "Hi, thanks for your interest. Cost: N70,000 soon old",
+    );
+    expect(plainPreview("snake_case_name stays")).toBe("snake_case_name stays");
+  });
+});

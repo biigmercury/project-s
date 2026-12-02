@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import { ArrowDown, ArrowUp, BellOff, Check, Eye, FlaskConical, Hand, ListOrdered, Pencil, Plus, Trash2 } from "lucide-react";
 import { describeError } from "@/lib/api/errors";
@@ -30,6 +30,8 @@ export function RepliesView() {
   const replies = useReplies();
   const settings = useSettings();
   const [editing, setEditing] = useState<Reply | "new" | null>(null);
+  // Kept here: the messages form remounts when the saved settings come back (new updatedAt).
+  const [savedVersion, setSavedVersion] = useState<string | null>(null);
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
@@ -66,7 +68,14 @@ export function RepliesView() {
       )}
 
       {settings.data && replies.data ? (
-        <MenuMessages key={settings.data.updatedAt} settings={settings.data} replies={replies.data} canEdit={canEdit} />
+        <MenuMessages
+          key={settings.data.updatedAt}
+          settings={settings.data}
+          replies={replies.data}
+          canEdit={canEdit}
+          justSaved={savedVersion === settings.data.updatedAt}
+          onSaved={setSavedVersion}
+        />
       ) : null}
 
       {editing ? <ReplyEditor reply={editing === "new" ? null : editing} onClose={() => setEditing(null)} /> : null}
@@ -80,13 +89,12 @@ function ReplyTester({ initialText }: { initialText: string }) {
   const id = useId();
   const [text, setText] = useState(initialText);
   const test = useTestReply();
-  const [autoRan, setAutoRan] = useState(false);
+  const { mutate } = test;
 
   // Opened from an unmatched message ("Test & add keyword"): run it straight away.
-  if (initialText && !autoRan) {
-    setAutoRan(true);
-    test.mutate(initialText);
-  }
+  useEffect(() => {
+    if (initialText) mutate(initialText);
+  }, [initialText, mutate]);
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -206,7 +214,8 @@ function ReplyLibrary({
     );
   }
 
-  let menuNumber = 0;
+  // Menu numbers count active replies only, in menu order.
+  const menuNumbers = new Map(replies.filter((r) => r.active).map((r, i) => [r.id, i + 1]));
   return (
     <section aria-labelledby="library-heading" className="space-y-3">
       <div className="flex items-baseline justify-between">
@@ -222,7 +231,7 @@ function ReplyLibrary({
       ) : null}
       <ol className="space-y-3">
         {replies.map((reply, index) => {
-          if (reply.active) menuNumber += 1;
+          const menuNumber = menuNumbers.get(reply.id);
           return (
             <li key={reply.id} className={cn("rounded-card border border-line bg-surface p-4 shadow-sm", !reply.active && "opacity-70")}>
               <div className="flex flex-wrap items-start gap-3">
@@ -322,7 +331,7 @@ function IconButton({
   onClick: () => void;
   disabled?: boolean;
   danger?: boolean;
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
   return (
     <button
@@ -344,12 +353,23 @@ function IconButton({
 // ---------------------------------------------------------------------------
 
 /** The welcome menu intro and hand-off message (FR-03), stored in /settings. */
-function MenuMessages({ settings, replies, canEdit }: { settings: BusinessSettings; replies: Reply[]; canEdit: boolean }) {
+function MenuMessages({
+  settings,
+  replies,
+  canEdit,
+  justSaved,
+  onSaved,
+}: {
+  settings: BusinessSettings;
+  replies: Reply[];
+  canEdit: boolean;
+  justSaved: boolean;
+  onSaved: (version: string) => void;
+}) {
   const ids = { intro: useId(), handoff: useId() };
   const update = useUpdateSettings();
   const [intro, setIntro] = useState(settings.welcomeMenuIntro);
   const [handoff, setHandoff] = useState(settings.handoffMessage);
-  const [saved, setSaved] = useState(false);
   const dirty = intro !== settings.welcomeMenuIntro || handoff !== settings.handoffMessage;
   const errors = {
     intro: !intro.trim() ? "Write the line above the menu." : intro.length > MAX_SETTINGS_MESSAGE_LENGTH ? "Too long." : undefined,
@@ -366,7 +386,7 @@ function MenuMessages({ settings, replies, canEdit }: { settings: BusinessSettin
     const input: { welcomeMenuIntro?: string; handoffMessage?: string } = {};
     if (intro !== settings.welcomeMenuIntro) input.welcomeMenuIntro = intro.trim();
     if (handoff !== settings.handoffMessage) input.handoffMessage = handoff.trim();
-    update.mutate(input, { onSuccess: () => setSaved(true) });
+    update.mutate(input, { onSuccess: (saved) => onSaved(saved.updatedAt) });
   }
 
   return (
@@ -382,10 +402,7 @@ function MenuMessages({ settings, replies, canEdit }: { settings: BusinessSettin
               id={ids.intro}
               rows={3}
               value={intro}
-              onChange={(e) => {
-                setIntro(e.target.value);
-                setSaved(false);
-              }}
+              onChange={(e) => setIntro(e.target.value)}
               aria-describedby={fieldDescribedBy(ids.intro, { error: dirty ? errors.intro : undefined })}
               className={cn(inputClass, "resize-y")}
             />
@@ -395,10 +412,7 @@ function MenuMessages({ settings, replies, canEdit }: { settings: BusinessSettin
               id={ids.handoff}
               rows={3}
               value={handoff}
-              onChange={(e) => {
-                setHandoff(e.target.value);
-                setSaved(false);
-              }}
+              onChange={(e) => setHandoff(e.target.value)}
               aria-describedby={fieldDescribedBy(ids.handoff, { error: dirty ? errors.handoff : undefined })}
               className={cn(inputClass, "resize-y")}
             />
@@ -412,7 +426,7 @@ function MenuMessages({ settings, replies, canEdit }: { settings: BusinessSettin
                 <span role="alert" className="text-sm text-danger-text">
                   {describeError(update.error)}
                 </span>
-              ) : saved && !dirty ? (
+              ) : justSaved && !dirty ? (
                 <span role="status" className="inline-flex items-center gap-1 text-sm text-lime-text">
                   <Check className="size-4" aria-hidden />
                   Saved

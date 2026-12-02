@@ -4,7 +4,7 @@ import { AlertCircle, ArrowUpRight, BookOpen, CalendarClock, UserRound } from "l
 import type { ConversationListItem } from "@/lib/api/types";
 import { getCardTone, STATE_TITLE, type CardTone } from "@/lib/domain/card-tone";
 import { isOutcomeStatus } from "@/lib/domain/lead-status";
-import { displayLeadName, formatFollowUp, formatPhone, formatRelativeShort } from "@/lib/format";
+import { displayLeadName, formatFollowUp, formatPhone, formatRelativeShort, plainPreview } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { Avatar } from "@/components/ui/avatar";
 import { StatusBadge } from "./status-badge";
@@ -18,7 +18,7 @@ import { WaitingFor } from "./waiting-for";
 const TONE_ACCENT: Record<CardTone, string> = {
   needs_human: "#e5372b",
   human_active: "#dfe3dc", // white / steel
-  ongoing: "rgb(198 244 50 / 0.5)", // soft lime: the AI is on it
+  ongoing: "rgb(198 244 50 / 0.5)", // soft lime: auto-reply is on
   won: "#c6f432", // full lime
   closed: "transparent",
 };
@@ -103,7 +103,7 @@ export function LeadCard({ item, currentUserId }: LeadCardProps) {
         {last ? (
           <>
             <span className="text-white/90">{lastAuthor}</span>
-            {last.text}
+            {plainPreview(last.text)}
           </>
         ) : (
           "No messages yet"

@@ -5,6 +5,9 @@ import { api } from "@/lib/api";
 import type { ExportQuery } from "@/lib/api/contract";
 import { useWorkspace } from "@/lib/session/session-context";
 
+/** UTF-8 byte-order mark: tells Excel the file is UTF-8. */
+const BOM = String.fromCharCode(0xfeff);
+
 /** "leads-skillboost-2026-12-01.csv" */
 export function exportFileName(businessName: string, now: Date): string {
   const slug = businessName
@@ -23,7 +26,10 @@ export function useExportLeads() {
   const { businessId, businessName } = useWorkspace();
   return useMutation({
     mutationFn: async (query: ExportQuery) => {
-      const csv = await api.exportLeadsCsv(businessId, query);
+      const raw = await api.exportLeadsCsv(businessId, query);
+      // Reading a response as text drops the server's UTF-8 BOM; put it back so
+      // Excel shows ₦ and accented names correctly.
+      const csv = raw.startsWith(BOM) ? raw : BOM + raw;
       downloadText(csv, exportFileName(businessName, new Date()), "text/csv;charset=utf-8");
       // Header row, then one row per lead until the blank line before messages.
       const leadRows = csv.split(/\r\n\r\n|\r\n,*\r\n/)[0]!.split("\r\n").length - 1;

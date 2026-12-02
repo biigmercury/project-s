@@ -16,6 +16,7 @@ import {
 } from "@/lib/session/session-context";
 import { EmptyState, ErrorState } from "@/components/ui/states";
 import { MockDevPanel } from "@/components/dev/mock-dev-panel";
+import { useLiveUpdates } from "@/features/live/use-live-updates";
 import { AttentionBadge } from "./attention-badge";
 import { FollowUpBadge } from "./follow-up-badge";
 import { BrandMark } from "./brand-mark";
@@ -80,6 +81,7 @@ function ShellLayout({ children }: { children: ReactNode }) {
   const user = useCurrentUser();
   const { role, can, businessId, businessName } = useWorkspace();
   const items = NAV_ITEMS.filter((item) => !item.permission || can(item.permission));
+  useLiveUpdates(businessId);
   // Conversation detail uses the full mobile height for the chat composer.
   const hideBottomNav = pathname.startsWith("/conversations/");
 

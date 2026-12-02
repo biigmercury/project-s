@@ -3,7 +3,7 @@
 import { formatFull, formatWaiting } from "@/lib/format";
 import { useNow } from "@/lib/use-now";
 
-/** Live "Waiting 14 min" label, counted from when the AI handed off. */
+/** Live "Waiting 14 min" label, counted from when auto-reply handed off. */
 export function WaitingFor({
   since,
   prefix = "Waiting",

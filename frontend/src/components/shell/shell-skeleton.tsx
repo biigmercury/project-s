@@ -1,5 +1,6 @@
 "use client";
 
+import { Suspense } from "react";
 import { usePathname } from "next/navigation";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LeadRowsSkeleton } from "@/components/leads/lead-grid";
@@ -11,7 +12,6 @@ import { BrandMark } from "./brand-mark";
  * so nothing jumps when the content arrives.
  */
 export function ShellSkeleton({ label }: { label: string }) {
-  const pathname = usePathname();
   return (
     <div role="status" aria-live="polite" className="min-h-dvh">
       <span className="sr-only">{label}</span>
@@ -32,21 +32,24 @@ export function ShellSkeleton({ label }: { label: string }) {
         </div>
 
         <div className="px-4 pt-5 md:pr-8 md:pl-28 md:pt-7">
-          {pathname.startsWith("/conversations/") ? (
-            <ConversationBlocks />
-          ) : pathname.startsWith("/follow-ups") ? (
-            <ListBlocks />
-          ) : pathname.startsWith("/insights") ? (
-            <InsightsBlocks />
-          ) : pathname.startsWith("/settings") || pathname.startsWith("/replies") ? (
-            <FormBlocks />
-          ) : (
-            <DashboardBlocks />
-          )}
+          {/* The path of a dynamic route (/conversations/[id]) isn't known while prerendering,
+              so reading it needs its own Suspense boundary. */}
+          <Suspense fallback={<DashboardBlocks />}>
+            <RouteBlocks />
+          </Suspense>
         </div>
       </div>
     </div>
   );
+}
+
+function RouteBlocks() {
+  const pathname = usePathname();
+  if (pathname.startsWith("/conversations/")) return <ConversationBlocks />;
+  if (pathname.startsWith("/follow-ups")) return <ListBlocks />;
+  if (pathname.startsWith("/insights")) return <InsightsBlocks />;
+  if (pathname.startsWith("/settings") || pathname.startsWith("/replies")) return <FormBlocks />;
+  return <DashboardBlocks />;
 }
 
 function TitleBlock() {

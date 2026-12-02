@@ -10,6 +10,8 @@ function makeQueryClient() {
   // then sends the user to /sign-in and brings them back afterwards.
   const onError = (error: unknown, queryKey?: readonly unknown[]) => {
     if (!isApiError(error) || error.status !== 401) return;
+    // A wrong email or password is also a 401, but it isn't an expired session.
+    if (error.code === "INVALID_CREDENTIALS") return;
     if (queryKey?.[0] === queryKeys.session[0]) return; // the session query itself: no loop
     void client.resetQueries({ queryKey: queryKeys.session });
   };

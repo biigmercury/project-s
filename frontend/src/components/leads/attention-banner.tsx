@@ -13,7 +13,7 @@ interface AttentionBannerProps {
 }
 
 /**
- * Dashboard alert for conversations the AI handed to a person (FR-10).
+ * Dashboard alert for conversations auto-reply handed to a person (FR-10).
  * Glass card with a red accent edge, so red signals urgency without taking
  * over the page; the action is the brand's lime CTA.
  */
@@ -47,7 +47,7 @@ export function AttentionBanner({ count, hasMore, oldestWaitingSince, active, on
             {/* The explanation is desktop-only; on phones the wait time says enough. */}
             <span className="hidden sm:inline">
               {count > 0 && oldestWaitingSince ? " · " : ""}
-              The AI paused and is waiting for someone to take over.
+              Auto-reply paused and is waiting for someone to take over.
             </span>
           </p>
         </div>

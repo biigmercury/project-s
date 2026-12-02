@@ -646,7 +646,7 @@ export const mockClient: ApiClient = {
           rows.push([lead.name ?? "", lead.phone ?? "", m.createdAt, m.direction, m.senderType, m.text, m.sendState]);
         }
       }
-      return "﻿" + rows.map((r) => r.map(csvCell).join(",")).join("\r\n");
+      return String.fromCharCode(0xfeff) + rows.map((r) => r.map(csvCell).join(",")).join("\r\n");
     }),
 
   // Members ----------------------------------------------------------------------

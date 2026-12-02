@@ -24,7 +24,7 @@ export function MockDevPanel() {
   const ids = { user: useId(), conv: useId(), text: useId(), latency: useId() };
 
   const [userId, setUserId] = useState(mockControls.getCurrentUserId());
-  const [text, setText] = useState("Can I pay with a bank transfer?");
+  const [text, setText] = useState("Can I get more info on your Data Analytics Training?");
   const [latency, setLatency] = useState(mockSettings.latencyMs);
   const [failNextRequest, setFailNextRequest] = useState(false);
   const [failNextSend, setFailNextSend] = useState(false);
@@ -33,7 +33,7 @@ export function MockDevPanel() {
   const urlConversationId = pathname.startsWith("/conversations/")
     ? pathname.split("/")[2]
     : undefined;
-  const businessId = storedBusinessId ?? "biz_glow";
+  const businessId = storedBusinessId ?? "biz_skillboost";
   const conversations = mockControls.conversationsFor(businessId);
   const [conversationId, setConversationId] = useState<string>("");
   const targetConversation =
@@ -86,12 +86,9 @@ export function MockDevPanel() {
               }}
               className={inputClass}
             >
-              <option value="usr_amara">Amara Okafor (Owner: Glow · Staff: Kola)</option>
-              <option value="usr_tunde">Tunde Bello (Staff: Glow)</option>
-              <option value="usr_chidi">Chidi Eze (Owner: Kola)</option>
-              {userId && !["usr_amara", "usr_tunde", "usr_chidi"].includes(userId) ? (
-                <option value={userId}>Signed in by email (no workspace)</option>
-              ) : null}
+              <option value="usr_amara">Amara Okafor (Owner: Skillboost · Staff: test business)</option>
+              <option value="usr_tunde">Tunde Bello (Staff: Skillboost)</option>
+              <option value="usr_chidi">Chidi Eze (Owner: Isolation Test Business)</option>
             </select>
           </div>
 
@@ -122,7 +119,8 @@ export function MockDevPanel() {
               className={inputClass}
             />
             <p className="text-xs text-ink-subtle">
-              Mentions of payment, refunds, allergies or complaints make the AI hand off.
+              Course keywords get their reply; &ldquo;hi&rdquo; or anything unknown gets the menu; &ldquo;agent&rdquo;,
+              &ldquo;payment&rdquo; or &ldquo;I have paid&rdquo; hand off; &ldquo;stop&rdquo; opts out.
             </p>
             <Button
               size="sm"
@@ -187,6 +185,17 @@ export function MockDevPanel() {
               <span className="w-14 text-right text-xs tabular-nums text-ink-muted">{latency}ms</span>
             </div>
           </fieldset>
+
+          <Button
+            size="sm"
+            onClick={() => {
+              const scanned = mockControls.scanQr(businessId);
+              refreshAll();
+              flash(scanned ? "QR code scanned: WhatsApp connected" : "No QR code waiting (connect a number in Settings first)");
+            }}
+          >
+            Scan the WhatsApp QR code
+          </Button>
 
           <div className="flex items-center justify-between gap-2">
             <Button
