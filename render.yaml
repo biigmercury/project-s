@@ -1,0 +1,33 @@
+# Render Blueprint: the backend as ONE free web service running both the API and
+# the worker (WhatsApp connections + queues) via `npm start` (dist/src/server.js).
+# The frontend is deployed separately on Vercel. See DEPLOY.md.
+services:
+  - type: web
+    name: skillboost-api
+    runtime: node
+    plan: free
+    region: frankfurt # same region as the Neon database and Upstash Redis
+    rootDir: backend
+    # Dev dependencies (TypeScript, Prisma CLI) are needed to build and migrate.
+    buildCommand: npm ci --include=dev && npx prisma generate && npm run build && npm run db:deploy
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "24"
+      # Browser -> Vercel rewrite -> Render -> app: two proxies to trust for the client IP.
+      - key: TRUST_PROXY_HOPS
+        value: "2"
+      - key: JWT_SECRET
+        generateValue: true
+      # Entered in the Render dashboard; never committed.
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: ENCRYPTION_KEY # 64 hex characters
+        sync: false
+      - key: CORS_ORIGIN # the Vercel site, e.g. https://skillboost.vercel.app
+        sync: false

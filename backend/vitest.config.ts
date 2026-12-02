@@ -2,7 +2,7 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
-    exclude: ["**/node_modules/**", "**/*.int.test.ts"],
+    exclude: ["**/node_modules/**", "**/dist/**", "**/*.int.test.ts"],
     // Dummy values so modules load; unit tests never reach a real database or Redis.
     env: {
       DATABASE_URL: "postgresql://test:test@127.0.0.1:1/test",

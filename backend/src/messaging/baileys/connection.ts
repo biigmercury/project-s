@@ -71,6 +71,13 @@ export function createBaileysConnection(connectionId: string, handlers: Connecti
         connecting = false;
         if (sock !== socket) return; // a newer socket replaced this one
         const code = (lastDisconnect?.error as { output?: { statusCode?: number } } | undefined)?.output?.statusCode;
+        if (code === DisconnectReason.connectionReplaced) {
+          // Another process opened this session (e.g. the new instance during a
+          // deploy). Step aside without touching the shared status or keys;
+          // reconnecting would kick it off again and both would fight.
+          sock = null;
+          return;
+        }
         setStatus({ state: "DISCONNECTED", error: lastDisconnect?.error?.message });
 
         if (manualClose) {
