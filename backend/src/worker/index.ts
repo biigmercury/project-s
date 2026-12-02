@@ -1,5 +1,6 @@
 // Worker process: WhatsApp connections, inbound processing, and outbound sending.
 import { Worker } from "bullmq";
+import { env } from "../config/env.js";
 import { prisma } from "../db/prisma.js";
 import { logger } from "../lib/logger.js";
 import {
@@ -23,12 +24,10 @@ const manager = new ConnectionManager((businessId, msg) => {
 });
 
 const connection = redisConnection();
+const prefix = env().QUEUE_PREFIX;
 
 const workers = [
-  new Worker<ProcessJob>(QUEUES.process, (job) => processConversation(job.data, (id) => manager.get(id)), {
-    connection,
-    concurrency: 10,
-  }),
+  new Worker<ProcessJob>(QUEUES.process, (job) => processConversation(job.data, (id) => manager.get(id)), { connection, prefix, concurrency: 10 }),
   new Worker<OutboundJob>(
     QUEUES.outbound,
     async (job) => {
@@ -36,7 +35,7 @@ const workers = [
         typing: false,
       });
     },
-    { connection, concurrency: 10 },
+    { connection, prefix, concurrency: 10 },
   ),
   new Worker<ConnectionJob>(
     QUEUES.connection,
@@ -46,9 +45,9 @@ const workers = [
       else if (action === "reconnect") await manager.reconnect(businessId);
       else await manager.disconnect(businessId);
     },
-    { connection, concurrency: 1 },
+    { connection, prefix, concurrency: 1 },
   ),
-  new Worker(QUEUES.maintenance, async () => void (await runRetention()), { connection, concurrency: 1 }),
+  new Worker(QUEUES.maintenance, async () => void (await runRetention()), { connection, prefix, concurrency: 1 }),
 ];
 
 // Retention runs daily at 03:00 server time.

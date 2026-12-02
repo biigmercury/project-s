@@ -20,6 +20,9 @@ services:
       # Browser -> Vercel rewrite -> Render -> app: two proxies to trust for the client IP.
       - key: TRUST_PROXY_HOPS
         value: "2"
+      # Keeps these queues apart from a dev worker that shares the same Upstash Redis.
+      - key: QUEUE_PREFIX
+        value: prod
       - key: JWT_SECRET
         generateValue: true
       # Entered in the Render dashboard; never committed.

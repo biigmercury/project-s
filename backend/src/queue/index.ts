@@ -50,6 +50,7 @@ function queue<T>(name: string): Queue<T> {
       name,
       new Queue(name, {
         connection: redisConnection(),
+        prefix: env().QUEUE_PREFIX,
         defaultJobOptions: { removeOnComplete: 1000, removeOnFail: 5000 },
       }),
     );
