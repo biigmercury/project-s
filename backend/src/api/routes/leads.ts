@@ -82,6 +82,42 @@ leadsRouter.get("/export.csv", perUser("export", 3_600_000, 20, "Export limit re
   res.send("﻿" + rows.map((r) => r.map(csvCell).join(",")).join("\r\n"));
 });
 
+/**
+ * One chat as a single readable table (FR-14 "selected ... conversation records"):
+ * the customer's messages, auto-replies and staff replies, oldest first, in the business's time zone.
+ */
+leadsRouter.get("/:leadId/export.csv", perUser("export", 3_600_000, 20, "Export limit reached. Try again later."), async (req, res) => {
+  const { businessId, userId } = ctx(req);
+  const lead = await load(businessId, param(req, "leadId"));
+  const [settings, messages] = await Promise.all([
+    prisma.businessSettings.findUnique({ where: { businessId }, select: { timezone: true } }),
+    prisma.message.findMany({
+      where: { businessId, conversation: { leadId: lead.id } },
+      include: { sentBy: { select: { name: true } } },
+      orderBy: { createdAt: "asc" },
+    }),
+  ]);
+  const time = localTimeFormatter(settings?.timezone ?? "Africa/Lagos");
+  const customer = lead.name ?? lead.profileName ?? lead.phone ?? "Customer";
+
+  const rows: string[][] = [["Customer", "Phone", "Time", "From", "Sender", "Message", "Status"]];
+  for (const m of messages) {
+    const [from, sender] =
+      m.senderType === "CUSTOMER" ? ["Customer", customer]
+      : m.senderType === "AUTOMATION" ? ["Auto-reply", "Auto-reply"]
+      : ["Team", m.sentBy?.name ?? "Sent from the WhatsApp phone"];
+    rows.push([customer, lead.phone ?? "", time(m.createdAt), from, sender, m.text, SEND_STATE_LABEL[m.sendState]]);
+  }
+
+  await prisma.auditLog.create({ data: { businessId, actorId: userId, action: "lead.export_chat", target: lead.id } });
+  const slug = customer.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "customer";
+  const digits = (lead.phone ?? "").replace(/\D/g, "");
+  const file = ["chat", slug, digits, new Date().toISOString().slice(0, 10)].filter(Boolean).join("-");
+  res.setHeader("Content-Type", "text/csv; charset=utf-8");
+  res.setHeader("Content-Disposition", `attachment; filename="${file}.csv"`);
+  res.send("﻿" + rows.map((r) => r.map(csvCell).join(",")).join("\r\n"));
+});
+
 leadsRouter.get("/:leadId", async (req, res) => {
   const lead = await load(ctx(req).businessId, param(req, "leadId"));
   res.json(serializeLead(lead));
@@ -158,6 +194,16 @@ async function load(businessId: string, leadId: string) {
   const lead = await prisma.lead.findFirst({ where: { id: leadId, businessId }, include: leadInclude });
   if (!lead) throw notFound("Lead not found");
   return lead;
+}
+
+const SEND_STATE_LABEL = { RECEIVED: "Received", PENDING: "Sending", SENT: "Sent", FAILED: "Not sent" } as const;
+
+/** "2026-12-02 11:57" in the given IANA time zone. */
+function localTimeFormatter(timeZone: string) {
+  const fmt = new Intl.DateTimeFormat("en-CA", {
+    timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  });
+  return (d: Date) => fmt.format(d).replace(", ", " ");
 }
 
 function csvCell(value: string): string {

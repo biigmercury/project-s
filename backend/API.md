@@ -55,6 +55,11 @@ List item extras: `lastMessage { text, senderType, senderName, sendState, create
 | DELETE | `/leads/:id` | Owner only; deletes the lead and all its messages |
 | GET | `/leads/follow-ups` | Follow-up queue, soonest first. `?assignee=me` |
 | GET | `/leads/export.csv` | `?ids=a,b,c` or `?status=`; `&includeMessages=true` adds messages |
+| GET | `/leads/:id/export.csv` | One chat as a single table (the conversation page's "Export chat") |
+
+**CSV columns.** Both exports are UTF-8 with a BOM (opens correctly in Excel). Cells starting with `= + - @` get a leading `'` so spreadsheets don't run them as formulas (phone numbers show as `'+234…`).
+- Leads export: `Name, WhatsApp name, Phone, Status, Assignee, Follow-up due, Courses asked about, Source, First contact, Last message, Notes` (times in UTC, ISO 8601). With `includeMessages=true`, a blank row and a second table follow: `Lead, Phone, Time, Direction, Sender, Text, Send state`.
+- Chat export: `Customer, Phone, Time, From, Sender, Message, Status`, oldest first. `Time` is `YYYY-MM-DD HH:mm` in the business's time zone. `From` is `Customer`, `Auto-reply` or `Team`; `Sender` is the customer's name, `Auto-reply`, the staff member's name, or `Sent from the WhatsApp phone`. `Status` is `Received`, `Sending`, `Sent` or `Not sent`. File name: `chat-<customer>-<phone digits>-<date>.csv`. Counts toward the export rate limit.
 
 Lead fields include `displayName` (name, else WhatsApp name, else phone), `followUpState` (`OVERDUE` \| `DUE_TODAY` \| `DUE_TOMORROW` \| `DUE_LATER` \| `NONE`), `statusSetBy` / `statusSetByAutomation` / `statusSetAt`, and `interests` (courses asked about).
 

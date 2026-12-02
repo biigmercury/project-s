@@ -111,6 +111,8 @@ export interface ApiClient {
   listFollowUps(businessId: string, query: { assignee?: AssigneeFilter }): Promise<{ items: FollowUpItem[] }>;
   /** CSV text (with BOM), built by the server. */
   exportLeadsCsv(businessId: string, query: ExportQuery): Promise<string>;
+  /** One chat as a single table: Customer, Phone, Time, From, Sender, Message, Status. */
+  exportChatCsv(businessId: string, leadId: string): Promise<string>;
 
   // Members ----------------------------------------------------------------
   listMembers(businessId: string): Promise<{ items: Member[] }>;

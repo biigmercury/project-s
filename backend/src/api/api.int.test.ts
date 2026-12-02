@@ -213,6 +213,28 @@ describe("leads", () => {
     expect(res.text).toContain("Can I pay half now?");
   });
 
+  it("exports one chat as a single table, in the business's time zone", async () => {
+    const w = await world();
+    const other = await world("Other"); // another business's chat must not leak in
+    await prisma.message.createMany({
+      data: [
+        { businessId: w.business.id, conversationId: w.conversationId, direction: "OUTBOUND", senderType: "AUTOMATION", text: "=1+1 is not a formula", sendState: "SENT", createdAt: new Date("2030-01-15T10:00:00Z") },
+        { businessId: w.business.id, conversationId: w.conversationId, direction: "OUTBOUND", senderType: "USER", sentById: w.staff.id, text: "Yes, \"half\" is fine", sendState: "FAILED", createdAt: new Date("2030-01-15T10:05:00Z") },
+      ],
+    });
+    const path = `/businesses/${w.business.id}/leads/${w.lead.id}/export.csv`;
+    const res = await w.staffAgent.get(path).expect(200);
+    expect(res.headers["content-disposition"]).toMatch(/filename="chat-ifeoma-2348030000101-\d{4}-\d{2}-\d{2}\.csv"/);
+    const lines = res.text.replace(/^﻿/, "").split("\r\n");
+    expect(lines[0]).toBe("Customer,Phone,Time,From,Sender,Message,Status");
+    expect(lines).toHaveLength(4); // header + 3 messages, nothing from the other business
+    expect(lines[1]).toMatch(/^Ifeoma,'\+2348030000101,.*,Customer,Ifeoma,Can I pay half now\?,Received$/);
+    expect(lines[2]).toBe("Ifeoma,'+2348030000101,2030-01-15 11:00,Auto-reply,Auto-reply,'=1+1 is not a formula,Sent"); // Lagos is UTC+1
+    expect(lines[3]).toBe(`Ifeoma,'+2348030000101,2030-01-15 11:05,Team,${w.staff.name},"Yes, ""half"" is fine",Not sent`);
+    await w.ownerAgent.get(`/businesses/${w.business.id}/leads/${other.lead.id}/export.csv`).expect(404);
+    expect(await prisma.auditLog.count({ where: { action: "lead.export_chat", target: w.lead.id } })).toBe(1);
+  });
+
   it("only owners can delete, and deletion removes messages", async () => {
     const w = await world();
     const path = `/businesses/${w.business.id}/leads/${w.lead.id}`;

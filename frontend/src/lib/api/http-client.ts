@@ -111,6 +111,7 @@ export const httpClient: ApiClient = {
   deleteLead: (b, id) => request(`${biz(b)}/leads/${enc(id)}`, json("DELETE")),
   listFollowUps: (b, q) => request(`${biz(b)}/leads/follow-ups${qs({ assignee: q.assignee })}`),
   exportLeadsCsv: async (b, q) => (await send(`${biz(b)}/leads/export.csv${exportQuery(q)}`)).text(),
+  exportChatCsv: async (b, id) => (await send(`${biz(b)}/leads/${enc(id)}/export.csv`)).text(),
 
   listMembers: (b) => request(`${biz(b)}/members`),
 

@@ -649,6 +649,30 @@ export const mockClient: ApiClient = {
       return String.fromCharCode(0xfeff) + rows.map((r) => r.map(csvCell).join(",")).join("\r\n");
     }),
 
+  exportChatCsv: (businessId, leadId) =>
+    respond(() => {
+      requireMember(businessId);
+      const lead = findLead(businessId, leadId);
+      const conversation = db.conversations.find((c) => c.leadId === lead.id);
+      const fmt = new Intl.DateTimeFormat("en-CA", {
+        timeZone: settingsFor(businessId).timezone, year: "numeric", month: "2-digit", day: "2-digit",
+        hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+      });
+      const customer = lead.name ?? lead.profileName ?? lead.phone ?? "Customer";
+      const label = { RECEIVED: "Received", PENDING: "Sending", SENT: "Sent", FAILED: "Not sent" } as const;
+      const rows: string[][] = [["Customer", "Phone", "Time", "From", "Sender", "Message", "Status"]];
+      for (const m of db.messages
+        .filter((x) => x.conversationId === conversation?.id)
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
+        const [from, sender] =
+          m.senderType === "CUSTOMER" ? ["Customer", customer]
+          : m.senderType === "AUTOMATION" ? ["Auto-reply", "Auto-reply"]
+          : ["Team", userRef(m.sentById)?.name ?? "Sent from the WhatsApp phone"];
+        rows.push([customer, lead.phone ?? "", fmt.format(new Date(m.createdAt)).replace(", ", " "), from, sender, m.text, label[m.sendState]]);
+      }
+      return String.fromCharCode(0xfeff) + rows.map((r) => r.map(csvCell).join(",")).join("\r\n");
+    }),
+
   // Members ----------------------------------------------------------------------
   listMembers: (businessId) =>
     respond(() => {

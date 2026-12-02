@@ -25,6 +25,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/states";
 import { StatusBadge } from "@/components/leads/status-badge";
 import { ToneLabel } from "@/components/leads/tone-label";
+import { ExportChatButton } from "@/components/conversation/export-chat-button";
 import { LeadDetailsPanel } from "@/components/conversation/lead-details-panel";
 import { ReplyComposer } from "@/components/conversation/reply-composer";
 import { TakeoverBar } from "@/components/conversation/takeover-bar";
@@ -149,6 +150,7 @@ function ConversationLoaded({ conversationId }: { conversationId: string }) {
           />
           <StatusBadge status={lead.status} />
         </div>
+        <ExportChatButton lead={lead} />
       </div>
 
       {/* Mobile tabs */}
