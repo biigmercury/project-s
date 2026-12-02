@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Field, fieldDescribedBy, inputClass } from "@/components/ui/field";
 import { followUpPresets } from "@/features/leads/follow-up-presets";
+import { draftChanges, draftFromLead, draftVersion, type LeadDraft } from "@/features/leads/lead-draft";
 
 interface LeadDetailsPanelProps {
   lead: Lead;
@@ -37,27 +38,8 @@ interface LeadDetailsPanelProps {
   deleting?: boolean;
 }
 
-interface Draft {
-  name: string;
-  source: string;
-  status: LeadStatus;
-  assigneeId: string;
-  followUpDueAt: string; // datetime-local value
-  notes: string;
-}
-
+type Draft = LeadDraft;
 type DraftErrors = Partial<Record<keyof Draft, string>>;
-
-function draftFromLead(lead: Lead): Draft {
-  return {
-    name: lead.name ?? "",
-    source: lead.source ?? "",
-    status: lead.status,
-    assigneeId: lead.assignee?.id ?? "",
-    followUpDueAt: toDateTimeLocalValue(lead.followUpDueAt),
-    notes: lead.notes ?? "",
-  };
-}
 
 function validate(draft: Draft): DraftErrors {
   const errors: DraftErrors = {};
@@ -81,19 +63,6 @@ function validate(draft: Draft): DraftErrors {
   return errors;
 }
 
-/** Only send fields that changed, so we never overwrite a teammate's unrelated edit. */
-function diff(draft: Draft, lead: Lead): UpdateLeadInput {
-  const base = draftFromLead(lead);
-  const input: UpdateLeadInput = {};
-  if (draft.name.trim() !== base.name.trim()) input.name = draft.name.trim() || null;
-  if (draft.source.trim() !== base.source.trim()) input.source = draft.source.trim() || null;
-  if (draft.status !== base.status) input.status = draft.status;
-  if (draft.assigneeId !== base.assigneeId) input.assigneeId = draft.assigneeId || null;
-  if (draft.followUpDueAt !== base.followUpDueAt) input.followUpDueAt = fromDateTimeLocalValue(draft.followUpDueAt);
-  if (draft.notes !== base.notes) input.notes = draft.notes.trim() ? draft.notes : null;
-  return input;
-}
-
 export function LeadDetailsPanel({
   lead,
   members,
@@ -113,9 +82,10 @@ export function LeadDetailsPanel({
     notes: useId(),
   };
   const [draft, setDraft] = useState<Draft>(() => draftFromLead(lead));
-  // The API has no updatedAt on leads, so the editable fields themselves are the version.
-  const version = JSON.stringify(draftFromLead(lead));
-  const [baseVersion, setBaseVersion] = useState(version);
+  // `base` is the server copy the draft started from; edits are measured against it.
+  const [base, setBase] = useState<Draft>(() => draftFromLead(lead));
+  const remote = draftFromLead(lead);
+  const version = draftVersion(remote);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
@@ -123,14 +93,14 @@ export function LeadDetailsPanel({
   const [formError, setFormError] = useState<string | null>(null);
   const [savedAt, setSavedAt] = useState<string | null>(null);
 
-  const changes = diff(draft, lead);
+  const changes = draftChanges(draft, base);
   const dirty = Object.keys(changes).length > 0;
-  const staleRemote = version !== baseVersion;
+  const staleRemote = version !== draftVersion(base);
 
-  // Someone else (or polling) updated the lead: adopt it unless the user has unsaved edits.
+  // Someone else, the system or polling updated the lead: adopt it unless the user has unsaved edits.
   if (staleRemote && !dirty) {
-    setBaseVersion(version);
-    setDraft(draftFromLead(lead));
+    setBase(remote);
+    setDraft(remote);
   }
 
   const clientErrors = submitted ? validate(draft) : {};
@@ -149,7 +119,7 @@ export function LeadDetailsPanel({
     if (Object.keys(validate(draft)).length > 0 || !dirty) return;
     try {
       const saved = await onSave(changes);
-      setBaseVersion(JSON.stringify(draftFromLead(saved)));
+      setBase(draftFromLead(saved));
       setDraft(draftFromLead(saved));
       setSubmitted(false);
       setServerErrors({});
@@ -166,8 +136,8 @@ export function LeadDetailsPanel({
   }
 
   function loadLatest() {
-    setBaseVersion(version);
-    setDraft(draftFromLead(lead));
+    setBase(remote);
+    setDraft(remote);
     setServerErrors({});
     setSubmitted(false);
   }
