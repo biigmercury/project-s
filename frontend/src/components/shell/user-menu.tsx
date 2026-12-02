@@ -1,0 +1,141 @@
+"use client";
+
+import { useEffect, useId, useRef, useState } from "react";
+import { ChevronDown, LogOut, Moon } from "lucide-react";
+import { describeError } from "@/lib/api/errors";
+import { setTheme, useTheme } from "@/lib/theme";
+import type { CurrentUser, Role } from "@/lib/api/types";
+import { ROLE_LABEL } from "@/lib/session/permissions";
+import { cn } from "@/lib/cn";
+import { useSignOut } from "@/features/auth/use-auth";
+import { Avatar } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
+
+/** Header account button: who you are, your role here, and Sign out. */
+export function UserMenu({
+  user,
+  role,
+  businessName,
+}: {
+  user: CurrentUser;
+  role: Role;
+  businessName: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const panelId = useId();
+  const rootRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function onPointerDown(event: PointerEvent) {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setOpen(false);
+        buttonRef.current?.focus();
+      }
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div ref={rootRef} className="relative">
+      <button
+        ref={buttonRef}
+        type="button"
+        aria-expanded={open}
+        aria-controls={panelId}
+        aria-label={`Account: ${user.name}`}
+        onClick={() => setOpen((value) => !value)}
+        className={cn(
+          "flex items-center gap-2 rounded-full p-1 transition-colors hover:bg-surface-3 lg:pr-3",
+          open && "bg-surface-3",
+        )}
+      >
+        <Avatar name={user.name} seed={user.id} size="sm" />
+        <span className="hidden text-sm font-medium lg:inline">{user.name}</span>
+        <ChevronDown className="hidden size-4 text-ink-muted lg:block" aria-hidden />
+      </button>
+
+      {open ? (
+        <div
+          id={panelId}
+          className="glass absolute top-full right-0 z-40 mt-2 w-72 space-y-4 rounded-card p-4"
+        >
+          <div className="flex items-center gap-3">
+            <Avatar name={user.name} seed={user.id} />
+            <div className="min-w-0">
+              <p className="truncate font-medium">{user.name}</p>
+              <p className="truncate text-xs text-ink-muted">{user.email}</p>
+            </div>
+          </div>
+          <p className="text-xs text-ink-muted">
+            {ROLE_LABEL[role]} in <span className="text-ink">{businessName}</span>
+          </p>
+          <ThemeSwitch />
+          <SignOutButton className="w-full" />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** Light is the default; dark is a per-browser preference. */
+function ThemeSwitch() {
+  const theme = useTheme();
+  const dark = theme === "dark";
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={dark}
+      onClick={() => setTheme(dark ? "light" : "dark")}
+      className="flex w-full items-center gap-3 rounded-2xl px-1 py-1 text-sm"
+    >
+      <Moon className="size-4 text-ink-muted" aria-hidden />
+      <span className="flex-1 text-left">Dark mode</span>
+      <span
+        aria-hidden
+        className={cn(
+          "relative h-6 w-10 rounded-full transition-colors",
+          dark ? "bg-lime" : "bg-surface-3 ring-1 ring-inset ring-line-strong",
+        )}
+      >
+        <span
+          className={cn(
+            "absolute top-1 left-1 size-4 rounded-full shadow transition-transform",
+            dark ? "translate-x-4 bg-on-lime" : "bg-surface",
+          )}
+        />
+      </span>
+    </button>
+  );
+}
+
+export function SignOutButton({ className }: { className?: string }) {
+  const signOut = useSignOut();
+  return (
+    <div className={cn("space-y-2", className)}>
+      <Button
+        className="w-full"
+        onClick={() => signOut.mutate()}
+        loading={signOut.isPending}
+        icon={<LogOut className="size-4" aria-hidden />}
+      >
+        Sign out
+      </Button>
+      {signOut.error ? (
+        <p role="alert" className="text-xs text-danger-text">
+          {describeError(signOut.error)}
+        </p>
+      ) : null}
+    </div>
+  );
+}

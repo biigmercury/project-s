@@ -1,0 +1,49 @@
+import type { ReactNode } from "react";
+import { cn } from "@/lib/cn";
+
+interface FieldProps {
+  id: string;
+  label: string;
+  hint?: ReactNode;
+  error?: string;
+  children: ReactNode;
+  className?: string;
+}
+
+/**
+ * Label + control + hint/error. Controls should set
+ * `aria-describedby={fieldDescribedBy(id, { hint, error })}` and `aria-invalid`.
+ */
+export function Field({ id, label, hint, error, children, className }: FieldProps) {
+  return (
+    <div className={cn("space-y-1.5", className)}>
+      <label htmlFor={id} className="block text-sm font-medium text-ink">
+        {label}
+      </label>
+      {children}
+      {error ? (
+        <p id={`${id}-error`} className="text-sm text-danger-text">
+          {error}
+        </p>
+      ) : hint ? (
+        <p id={`${id}-hint`} className="text-xs text-ink-subtle">
+          {hint}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+export function fieldDescribedBy(
+  id: string,
+  { hint, error }: { hint?: ReactNode; error?: string },
+): string | undefined {
+  if (error) return `${id}-error`;
+  if (hint) return `${id}-hint`;
+  return undefined;
+}
+
+export const inputClass =
+  "w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-subtle " +
+  "transition-colors hover:border-line-strong disabled:cursor-not-allowed disabled:opacity-60 " +
+  "aria-[invalid=true]:border-danger";
