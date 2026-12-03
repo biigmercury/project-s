@@ -180,7 +180,7 @@ export function InsightsView() {
                 </p>
               ) : null}
               {can("settings:view") ? (
-                <Link href="/settings#whatsapp" className="mt-auto inline-flex items-center gap-1 text-sm font-medium underline-offset-2 hover:underline">
+                <Link href="/settings#whatsapp" className="mt-auto inline-flex min-h-9 items-center gap-1 self-start text-sm font-medium underline-offset-2 hover:underline">
                   Connection settings
                   <ArrowUpRight className="size-4" aria-hidden />
                 </Link>
@@ -231,8 +231,8 @@ function UnmatchedList({
         <ul className="divide-y divide-line">
           {query.data.map((m) => (
             <li key={m.id} className="flex flex-wrap items-start gap-x-4 gap-y-2 py-3">
-              <div className="min-w-0 flex-1">
-                <p className="text-sm">&ldquo;{m.text}&rdquo;</p>
+              <div className="min-w-[min(100%,14rem)] flex-1">
+                <p className="text-sm break-words">&ldquo;{m.text}&rdquo;</p>
                 <p className="text-xs text-ink-subtle">
                   {m.leadName ?? "Unknown customer"} ·{" "}
                   <time dateTime={m.receivedAt} title={formatFull(m.receivedAt)}>

@@ -145,7 +145,7 @@ export function LeadFilterBar({ filters, onChange, members, currentUserId, statu
               type="search"
               value={searchDraft}
               onChange={(event) => setSearchDraft(event.target.value)}
-              placeholder="Search name or number"
+              placeholder="Name or number"
               maxLength={100}
               className={cn(glassControl, "w-full pr-4 pl-11 placeholder:text-ink-subtle")}
             />

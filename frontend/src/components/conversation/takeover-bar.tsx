@@ -105,25 +105,35 @@ export function TakeoverBar({
   return (
     // Compact strip: the chat below is the main element of this screen.
     <div className={cn("rounded-2xl px-3 py-2.5", current.className)}>
-      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex min-w-0 items-center gap-3" role="status">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2.5">
+        <div className="flex min-w-[min(100%,9rem)] flex-1 items-center gap-3" role="status">
           <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-full", current.iconClass)}>
             {current.icon}
           </span>
           <div className="min-w-0">
             <p className="text-sm leading-tight font-medium">{current.title}</p>
-            <p className="text-xs text-ink-muted">{current.detail}</p>
+            {/* On phones the locked composer right below says the same for auto-reply. */}
+            <p className={cn("text-xs text-ink-muted", mode === "auto" && "hidden sm:block")}>{current.detail}</p>
           </div>
         </div>
 
         {canTakeOver ? (
-          <div className="flex shrink-0 flex-wrap gap-2">
+          <div className="flex max-w-full flex-wrap gap-2">
             {mode === "auto" ? (
               <>
                 <Button variant="ghost" size="sm" onClick={onClose} loading={busy === "close"} disabled={disabled} icon={<Archive className="size-4" aria-hidden />}>
                   Close
                 </Button>
-                <Button variant="primary" size="sm" onClick={onTakeOver} loading={busy === "takeover"} disabled={disabled} icon={<Hand className="size-4" aria-hidden />}>
+                {/* Phones: the composer's full-width "Pause auto-reply & take over" does this. */}
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={onTakeOver}
+                  loading={busy === "takeover"}
+                  disabled={disabled}
+                  icon={<Hand className="size-4" aria-hidden />}
+                  className="max-sm:hidden"
+                >
                   Take over
                 </Button>
               </>

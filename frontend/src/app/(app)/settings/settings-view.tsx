@@ -439,14 +439,14 @@ function AutomationForm({
             <ul className="space-y-2">
               {draft.sourceRules.map((rule, i) => (
                 <li key={i} className="space-y-1">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
                     <input
                       aria-label={`Rule ${i + 1} phrase`}
                       value={rule.phrase}
                       maxLength={60}
                       placeholder="Phrase, e.g. instagram"
                       onChange={(e) => patch({ sourceRules: draft.sourceRules.map((r, j) => (j === i ? { ...r, phrase: e.target.value } : r)) })}
-                      className={cn(inputClass, "flex-1")}
+                      className={cn(inputClass, "w-full sm:w-auto sm:flex-1")}
                     />
                     <span aria-hidden className="text-ink-subtle">→</span>
                     <input
@@ -455,7 +455,7 @@ function AutomationForm({
                       maxLength={60}
                       placeholder="Source, e.g. Instagram"
                       onChange={(e) => patch({ sourceRules: draft.sourceRules.map((r, j) => (j === i ? { ...r, source: e.target.value } : r)) })}
-                      className={cn(inputClass, "flex-1")}
+                      className={cn(inputClass, "min-w-0 flex-1")}
                     />
                     {canEdit ? (
                       <button

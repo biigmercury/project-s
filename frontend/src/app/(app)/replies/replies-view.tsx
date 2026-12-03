@@ -218,7 +218,7 @@ function ReplyLibrary({
   const menuNumbers = new Map(replies.filter((r) => r.active).map((r, i) => [r.id, i + 1]));
   return (
     <section aria-labelledby="library-heading" className="space-y-3">
-      <div className="flex items-baseline justify-between">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
         <h2 id="library-heading" className="text-[15px] font-medium">
           Reply library <span className="text-sm font-normal text-ink-muted">· {replies.length}</span>
         </h2>
@@ -244,14 +244,14 @@ function ReplyLibrary({
                 >
                   {reply.active ? menuNumber : "–"}
                 </span>
-                <div className="min-w-0 flex-1">
+                <div className="min-w-[min(100%,11rem)] flex-1">
                   <h3 className="text-[15px] font-medium">{reply.title}</h3>
                   <p className="text-xs text-ink-muted">
                     Menu: {reply.menuLabel}
                     {reply.priority ? ` · Priority ${reply.priority}` : ""} · Updated {formatRelativeShort(reply.updatedAt)}
                   </p>
                 </div>
-                <div className="flex items-center gap-1">
+                <div className="ml-auto flex items-center gap-1">
                   {canEdit ? (
                     <>
                       <IconButton label={`Move ${reply.title} up`} disabled={index === 0 || reorder.isPending} onClick={() => move(index, -1)}>

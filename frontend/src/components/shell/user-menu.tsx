@@ -67,7 +67,7 @@ export function UserMenu({
       {open ? (
         <div
           id={panelId}
-          className="glass absolute top-full right-0 z-40 mt-2 w-72 space-y-4 rounded-card p-4"
+          className="glass-menu absolute top-full right-0 z-40 mt-2 w-72 space-y-4 rounded-card p-4"
         >
           <div className="flex items-center gap-3">
             <Avatar name={user.name} seed={user.id} />

@@ -141,11 +141,11 @@ function ShellLayout({ children }: { children: ReactNode }) {
       {hideBottomNav ? null : (
         <nav
           aria-label="Main"
-          className="fixed inset-x-0 bottom-0 z-30 flex justify-center px-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:hidden"
+          className="fixed inset-x-0 bottom-0 z-30 flex justify-center px-3 pb-[max(1rem,env(safe-area-inset-bottom))] md:hidden"
         >
-          <ul className="glass flex w-full max-w-sm items-stretch gap-1 rounded-full p-1.5">
+          <ul className="glass flex w-full max-w-sm items-stretch gap-0.5 rounded-full p-1.5">
             {items.map((item) => (
-              <li key={item.href} className="flex flex-1">
+              <li key={item.href} className="flex min-w-0 flex-1">
                 <BottomLink item={item} active={isActivePath(pathname, item.href)} />
               </li>
             ))}
@@ -208,7 +208,7 @@ function BottomLink({ item, active }: { item: NavItem; active: boolean }) {
       aria-current={active ? "page" : undefined}
       className={cn(
         // Icon over a small label, so four destinations fit a phone's width.
-        "relative flex h-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-[11px] font-medium transition-colors",
+        "relative flex h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-full px-1 text-[11px] font-medium tracking-tight whitespace-nowrap transition-colors",
         active ? "bg-lime text-on-lime shadow-sm" : "text-ink-muted hover:bg-surface-3/70 hover:text-ink",
       )}
     >

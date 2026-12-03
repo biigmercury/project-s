@@ -96,13 +96,18 @@ function ConversationLoaded({ conversationId }: { conversationId: string }) {
   const canReply = can("conversation:reply") && isMine;
   const handlerName = conversation.takenOverBy?.name ?? "Someone, from the WhatsApp app,";
 
+  // Same rule as the takeover bar: closed only shows while nobody has taken it over.
+  const isClosed = conversation.mode === "AUTO" && conversation.closedAt !== null;
+
   const disabledReason = !can("conversation:reply")
     ? "You don't have permission to reply in this workspace."
-    : conversation.mode === "AUTO"
-      ? "Auto-reply is on. Take over to reply yourself."
-      : conversation.mode === "HUMAN"
-        ? `${handlerName} is handling this conversation. Take over to reply.`
-        : "This conversation is waiting for a person. Take over to reply.";
+    : isClosed
+      ? "This conversation is closed. Reopen it to reply."
+      : conversation.mode === "AUTO"
+        ? "Auto-reply is on. Take over to reply yourself."
+        : conversation.mode === "HUMAN"
+          ? `${handlerName} is handling this conversation. Take over to reply.`
+          : "This conversation is waiting for a person. Take over to reply.";
 
   const canRetry = (message: TimelineMessage) =>
     message.sendState === "FAILED" &&
@@ -233,8 +238,9 @@ function ConversationLoaded({ conversationId }: { conversationId: string }) {
           optedOut={isOptedOut(lead.status)}
           onSend={send}
           takeOver={
-            // Taking over from a teammate goes through the confirm step in the bar instead.
-            can("conversation:takeover") && conversation.mode !== "HUMAN"
+            // Taking over from a teammate goes through the confirm step in the bar instead;
+            // a closed conversation is reopened from the bar first.
+            can("conversation:takeover") && conversation.mode !== "HUMAN" && !isClosed
               ? {
                   label: conversation.mode === "AUTO" ? "Pause auto-reply & take over" : "Take over",
                   loading: takeOver.isPending,

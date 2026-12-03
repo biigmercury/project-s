@@ -67,16 +67,16 @@ export function ChipsInput({
         )}
       >
         {values.map((value) => (
-          <span key={value} className="inline-flex h-7 items-center gap-1 rounded-full bg-surface-3 pr-1 pl-2.5 text-xs font-medium">
+          <span key={value} className="inline-flex h-7 items-center gap-0.5 rounded-full bg-surface-3 pr-0.5 pl-2.5 text-xs font-medium">
             {value}
             {!disabled ? (
               <button
                 type="button"
                 aria-label={`Remove ${value}`}
                 onClick={() => onChange(values.filter((v) => v !== value))}
-                className="rounded-full p-0.5 text-ink-muted hover:bg-line hover:text-ink"
+                className="flex size-6 items-center justify-center rounded-full text-ink-muted hover:bg-line hover:text-ink"
               >
-                <X className="size-3" aria-hidden />
+                <X className="size-3.5" aria-hidden />
               </button>
             ) : null}
           </span>

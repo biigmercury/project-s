@@ -31,9 +31,11 @@ export function ReplyComposer({ enabled, disabledReason, optedOut, onSend, takeO
 
   if (!enabled) {
     return (
-      <div className="flex items-center gap-3 border-t border-line px-4 py-3 text-sm text-ink-muted">
-        <Lock className="size-4 shrink-0" aria-hidden />
-        <p className="min-w-0 flex-1">{disabledReason}</p>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line px-4 py-3 text-sm text-ink-muted">
+        <div className="flex min-w-[min(100%,14rem)] flex-1 items-center gap-3">
+          <Lock className="size-4 shrink-0" aria-hidden />
+          <p className="min-w-0 flex-1">{disabledReason}</p>
+        </div>
         {takeOver ? (
           <Button
             variant="primary"
@@ -42,6 +44,7 @@ export function ReplyComposer({ enabled, disabledReason, optedOut, onSend, takeO
             loading={takeOver.loading}
             disabled={takeOver.disabled}
             icon={<Hand className="size-4" aria-hidden />}
+            className="grow sm:grow-0"
           >
             {takeOver.label}
           </Button>
