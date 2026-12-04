@@ -12,6 +12,8 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: { default: "Workspace", template: "%s · Workspace" },
   description: "Manage WhatsApp leads, conversations and follow-ups in one place.",
+  // Installed on iPhone/iPad from Safari's Share menu (the manifest covers other browsers).
+  appleWebApp: { capable: true, title: "Skillboost", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {

@@ -4,6 +4,8 @@ import { useState, type ReactNode } from "react";
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { isApiError } from "@/lib/api/errors";
 import { queryKeys } from "@/lib/query-keys";
+// Loaded on every page so the browser's install event is caught early.
+import "@/lib/pwa/install-prompt";
 
 function makeQueryClient() {
   // Any 401 mid-session (expired cookie) re-checks the session; the app shell

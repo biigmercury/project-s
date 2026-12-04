@@ -22,6 +22,7 @@ import { DashboardSummary } from "@/components/leads/dashboard-summary";
 import { ExportLeadsButton } from "@/components/leads/export-leads-button";
 import { LeadFilterBar } from "@/components/leads/lead-filter-bar";
 import { LeadRows, LeadRowsSkeleton } from "@/components/leads/lead-grid";
+import { InstallAppCard } from "@/components/shell/install-app-card";
 
 export function DashboardView() {
   const router = useRouter();
@@ -84,6 +85,8 @@ export function DashboardView() {
           onClear={() => setFilters({ ...filters, attention: null })}
         />
       ) : null}
+
+      <InstallAppCard />
 
       <LeadFilterBar
         filters={filters}

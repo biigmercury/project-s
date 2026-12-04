@@ -75,10 +75,30 @@
     --field-border: rgb(20 28 5 / 0.1);
     --field-border-hover: rgb(20 28 5 / 0.22);
     --field-shadow: 0 1px 2px rgb(20 28 5 / 0.05);
+    /* Lime glow fading into the near-white page. Many stops on an eased curve
+       (not a single "colour → transparent"), so there's no visible edge where
+       the tint ends. Sized to the viewport so phones and laptops look alike. */
     --page-bg:
-      radial-gradient(1100px 520px at 0% -8%, rgb(198 244 50 / 0.22), transparent 62%),
-      radial-gradient(900px 480px at 100% 0%, rgb(198 244 50 / 0.1), transparent 60%),
-      linear-gradient(180deg, #fbfcf8 0%, #f2f3ee 100%);
+      radial-gradient(
+        130% 80% at 0% 0%,
+        rgb(198 244 50 / 0.24) 0%,
+        rgb(198 244 50 / 0.2) 12%,
+        rgb(198 244 50 / 0.15) 25%,
+        rgb(198 244 50 / 0.1) 38%,
+        rgb(198 244 50 / 0.06) 52%,
+        rgb(198 244 50 / 0.03) 66%,
+        rgb(198 244 50 / 0.012) 80%,
+        rgb(198 244 50 / 0) 100%
+      ),
+      radial-gradient(
+        90% 60% at 100% 0%,
+        rgb(198 244 50 / 0.1) 0%,
+        rgb(198 244 50 / 0.065) 25%,
+        rgb(198 244 50 / 0.035) 50%,
+        rgb(198 244 50 / 0.012) 75%,
+        rgb(198 244 50 / 0) 100%
+      ),
+      linear-gradient(180deg, #fbfcf8 0%, #f7f8f3 45%, #f2f3ee 100%);
   }
 
   [data-theme="dark"] {
@@ -112,14 +132,33 @@
     --field-border-hover: rgb(255 255 255 / 0.22);
     --field-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 6px 20px rgb(0 0 0 / 0.3);
     --page-bg:
-      radial-gradient(1100px 520px at 0% -8%, rgb(198 244 50 / 0.07), transparent 62%),
+      radial-gradient(
+        130% 80% at 0% 0%,
+        rgb(198 244 50 / 0.075) 0%,
+        rgb(198 244 50 / 0.06) 15%,
+        rgb(198 244 50 / 0.04) 32%,
+        rgb(198 244 50 / 0.022) 50%,
+        rgb(198 244 50 / 0.009) 70%,
+        rgb(198 244 50 / 0) 100%
+      ),
       linear-gradient(180deg, #0c0c0d 0%, #08080a 100%);
   }
 
   html {
-    background: var(--page-bg) fixed;
     background-color: var(--color-canvas);
     color: var(--color-ink);
+  }
+
+  /* The page background sits on a fixed layer rather than html's
+     background-attachment: fixed, which iOS Safari ignores (it would stretch
+     the glow over the whole scroll height). */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background: var(--page-bg);
+    pointer-events: none;
   }
 
   body {
@@ -176,10 +215,10 @@
 }
 
 /*
- * Panels that open from inside the glass header (account menu). The header's own
- * backdrop-filter makes it the backdrop root in Chromium, so a nested blur would
- * only see the header, not the page: Android Chrome showed the page text straight
- * through. A solid fill keeps them readable everywhere.
+ * Panels that open from inside the glass header (account menu). A nested blur
+ * inside a filtered/masked ancestor only sees that ancestor in Chromium, not the
+ * page: Android Chrome showed the page text straight through. A solid fill keeps
+ * them readable everywhere.
  */
 @utility glass-menu {
   background: var(--color-surface);
@@ -187,11 +226,27 @@
   box-shadow: var(--glass-shadow);
 }
 
+/*
+ * Sticky header. The frosted layer is a pseudo-element that runs a little past
+ * the bar and fades out (mask), so the bar melts into the page instead of
+ * ending in a hard line where its tint stops. A light tint keeps the page's
+ * lime glow showing through. The element using it must be positioned
+ * (the header is `sticky`).
+ */
 @utility glass-bar {
-  background: color-mix(in oklab, var(--color-canvas) 72%, transparent);
-  border-bottom: 1px solid var(--glass-border);
-  -webkit-backdrop-filter: blur(18px) saturate(160%);
-  backdrop-filter: blur(18px) saturate(160%);
+  isolation: isolate;
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 -1.25rem 0;
+    z-index: -1;
+    pointer-events: none;
+    background: color-mix(in oklab, var(--color-canvas) 50%, transparent);
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    backdrop-filter: blur(18px) saturate(160%);
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 1.75rem), transparent);
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 1.75rem), transparent);
+  }
 }
 
 @utility glass-dark {
