@@ -70,8 +70,11 @@ Sign in as the owner → Settings → WhatsApp → scan the QR with the business
 
 ## Watch
 
-- **Upstash commands**: the job queues poll Redis even when idle. Check usage in the
-  first week; move to pay-as-you-go if it approaches 500k a month.
+- **Upstash commands**: idle workers wait up to 5 minutes between Redis checks
+  (`drainDelay` in `backend/src/worker/index.ts`), about 3–4k commands a day plus
+  real traffic. A dev worker on the same Upstash database adds its own share, so stop
+  it when not in use. If Upstash says `max requests limit exceeded`, the backend
+  can't reach Redis until the monthly reset, a new database, or pay-as-you-go.
 - **Moving to paid** (when real customers depend on it): switch the Render plan to
   Starter, or split into a web service (`npm run start:api`) and a background worker
   (`npm run start:worker`). No code changes needed.

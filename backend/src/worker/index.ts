@@ -26,8 +26,13 @@ const manager = new ConnectionManager((businessId, msg) => {
 const connection = redisConnection();
 const prefix = env().QUEUE_PREFIX;
 
+// Idle workers poll Redis; the defaults (every 5s, stalled check every 30s) add up
+// to ~80k commands a day, which exhausts Upstash's free 500k/month in a week.
+// A new job wakes a waiting worker at once, so a long idle wait adds no latency.
+const idle = { drainDelay: 300, stalledInterval: 5 * 60_000 };
+
 const workers = [
-  new Worker<ProcessJob>(QUEUES.process, (job) => processConversation(job.data, (id) => manager.get(id)), { connection, prefix, concurrency: 10 }),
+  new Worker<ProcessJob>(QUEUES.process, (job) => processConversation(job.data, (id) => manager.get(id)), { connection, prefix, concurrency: 10, ...idle }),
   new Worker<OutboundJob>(
     QUEUES.outbound,
     async (job) => {
@@ -35,7 +40,7 @@ const workers = [
         typing: false,
       });
     },
-    { connection, prefix, concurrency: 10 },
+    { connection, prefix, concurrency: 10, ...idle },
   ),
   new Worker<ConnectionJob>(
     QUEUES.connection,
@@ -45,16 +50,25 @@ const workers = [
       else if (action === "reconnect") await manager.reconnect(businessId);
       else await manager.disconnect(businessId);
     },
-    { connection, prefix, concurrency: 1 },
+    { connection, prefix, concurrency: 1, ...idle },
   ),
-  new Worker(QUEUES.maintenance, async () => void (await runRetention()), { connection, prefix, concurrency: 1 }),
 ];
 
-// Retention runs daily at 03:00 server time.
-await maintenanceQueue().upsertJobScheduler("daily-retention", { pattern: "0 3 * * *" }, { name: "retention", data: { task: "retention" } });
+// Retention runs in-process: shortly after start, then once a day. (A BullMQ job
+// scheduler kept its worker polling Redis every 10 seconds.) Retention is
+// idempotent, so running again after a restart is harmless.
+await maintenanceQueue()
+  .removeJobScheduler("daily-retention")
+  .catch(() => {});
+const retention = () => runRetention().catch((err) => logger.error({ err: String(err) }, "retention failed"));
+const retentionStart = setTimeout(retention, 60_000);
+const retentionDaily = setInterval(retention, 24 * 60 * 60_000);
 
 for (const w of workers) {
   w.on("failed", (job, err) => logger.error({ queue: w.name, jobId: job?.id, err: err.message }, "job failed"));
+  // Without a listener, a Redis error (e.g. a quota or connection failure) would
+  // crash the whole process, API included.
+  w.on("error", (err) => logger.error({ queue: w.name, err: err.message }, "worker error"));
 }
 
 const restored = await manager.restoreAll();
@@ -62,6 +76,8 @@ logger.info({ restored }, "worker started");
 
 async function shutdown() {
   logger.info("worker shutting down");
+  clearTimeout(retentionStart);
+  clearInterval(retentionDaily);
   await Promise.allSettled(workers.map((w) => w.close()));
   await prisma.$disconnect();
   process.exit(0);
