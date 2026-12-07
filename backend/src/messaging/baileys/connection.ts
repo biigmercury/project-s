@@ -9,7 +9,7 @@ import makeWASocket, {
 } from "@whiskeysockets/baileys";
 import pino from "pino";
 import QRCode from "qrcode";
-import { parseIncoming } from "./parse.js";
+import { parseIncoming, shouldProcess } from "./parse.js";
 import type {
   ConnectionHandlers,
   ConnectionStatus,
@@ -30,7 +30,6 @@ export function createBaileysConnection(connectionId: string, handlers: Connecti
   // Ids of messages this system sent, so their echoes aren't recorded as "sent from the phone".
   const ownSends = new Map<string, number>();
   const OWN_SEND_TTL_MS = 10 * 60_000;
-  const PHONE_MESSAGE_MAX_AGE_MS = 5 * 60_000;
 
   const setStatus = (next: Partial<ConnectionStatus> & Pick<ConnectionStatus, "state">) => {
     current = { phone: current.phone, ...next };
@@ -99,9 +98,6 @@ export function createBaileysConnection(connectionId: string, handlers: Connecti
     });
 
     socket.ev.on("messages.upsert", ({ messages, type }) => {
-      // "notify" = new messages (customers, and staff typing on the phone).
-      // "append" = history and echoes of our own sends; never processed.
-      if (type !== "notify") return;
       const ownJid = socket.user?.id ? jidNormalizedUser(socket.user.id) : null;
       const now = Date.now();
       for (const [id, at] of ownSends) if (now - at > OWN_SEND_TTL_MS) ownSends.delete(id);
@@ -109,11 +105,7 @@ export function createBaileysConnection(connectionId: string, handlers: Connecti
       for (const msg of messages) {
         const parsed = parseIncoming(msg);
         if (!parsed) continue;
-        if (parsed.fromMe) {
-          if (ownSends.has(parsed.providerMessageId)) continue; // sent by this system
-          if (ownJid && parsed.chatId === ownJid) continue; // "message yourself" chat
-          if (now - parsed.receivedAt.getTime() > PHONE_MESSAGE_MAX_AGE_MS) continue; // old sync
-        }
+        if (!shouldProcess(parsed, { type, now, ownJid, sentByUs: ownSends.has(parsed.providerMessageId) })) continue;
         handlers.onMessage(parsed);
       }
     });

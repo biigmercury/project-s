@@ -77,3 +77,27 @@ function unsupportedLabel(m: NonNullable<WAMessage["message"]>): string {
   if (m.contactMessage) return "contact";
   return "unsupported message";
 }
+
+const PHONE_MESSAGE_MAX_AGE_MS = 5 * 60_000;
+const OFFLINE_MESSAGE_MAX_AGE_MS = 24 * 60 * 60_000;
+
+/**
+ * Whether an upserted message should be handed to the app.
+ *
+ * Baileys tags live messages "notify". Messages delivered while this server
+ * was offline (asleep, restarting, redeploying) arrive tagged "append", as do
+ * echoes of our own sends; customer messages from that backlog must still be
+ * answered. Re-deliveries are dropped later by the unique provider id.
+ */
+export function shouldProcess(
+  parsed: InboundMessage,
+  ctx: { type: string; now: number; ownJid: string | null; sentByUs: boolean },
+): boolean {
+  const age = ctx.now - parsed.receivedAt.getTime();
+  if (ctx.type === "append") return !parsed.fromMe && age <= OFFLINE_MESSAGE_MAX_AGE_MS;
+  if (ctx.type !== "notify") return false;
+  if (!parsed.fromMe) return true;
+  if (ctx.sentByUs) return false; // sent by this system
+  if (ctx.ownJid && parsed.chatId === ctx.ownJid) return false; // "message yourself" chat
+  return age <= PHONE_MESSAGE_MAX_AGE_MS; // staff typing on the phone, not an old sync
+}
