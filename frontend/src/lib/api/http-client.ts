@@ -21,7 +21,7 @@ async function send(path: string, init?: RequestInit): Promise<Response> {
       credentials: "include",
       headers: {
         Accept: "application/json",
-        ...(init?.body ? { "Content-Type": "application/json" } : {}),
+        ...(typeof init?.body === "string" ? { "Content-Type": "application/json" } : {}),
         ...init?.headers,
       },
     });
@@ -95,12 +95,22 @@ export const httpClient: ApiClient = {
   getSession: () => request("/auth/me"),
   updateProfile: (input) => request("/auth/me", json("PATCH", input)),
   changePassword: (input) => request("/auth/change-password", json("POST", input)),
+  signUp: (input) => request("/auth/signup", json("POST", input)),
+  verifyEmail: (input) => request("/auth/verify-email", json("POST", input)),
+  resendCode: (input) => request("/auth/resend-code", json("POST", input)),
+  forgotPassword: (input) => request("/auth/forgot-password", json("POST", input)),
+  resetPassword: (input) => request("/auth/reset-password", json("POST", input)),
+  googleSignInUrl: (returnTo) => `${API_BASE_URL}/auth/google${qs({ returnTo })}`,
+  createBusiness: (input) => request("/businesses", json("POST", input)),
+  getInvite: (token) => request(`/invites/${enc(token)}`),
+  acceptInvite: (token, input) => request(`/invites/${enc(token)}/accept`, json("POST", input)),
 
   listConversations: (b, q) => request(`${biz(b)}/conversations${conversationQuery(q)}`),
   getConversationSummary: (b) => request(`${biz(b)}/conversations/summary`),
   getConversation: (b, id) => request(`${biz(b)}/conversations/${enc(id)}`),
   takeOver: (b, id) => request(`${biz(b)}/conversations/${enc(id)}/take-over`, json("POST")),
   resume: (b, id) => request(`${biz(b)}/conversations/${enc(id)}/resume`, json("POST")),
+  handBack: (b, id) => request(`${biz(b)}/conversations/${enc(id)}/hand-back`, json("POST")),
   closeConversation: (b, id) => request(`${biz(b)}/conversations/${enc(id)}/close`, json("POST")),
   reopenConversation: (b, id) => request(`${biz(b)}/conversations/${enc(id)}/reopen`, json("POST")),
   sendMessage: (b, id, text) => request(`${biz(b)}/conversations/${enc(id)}/messages`, json("POST", { text })),
@@ -114,6 +124,58 @@ export const httpClient: ApiClient = {
   exportChatCsv: async (b, id) => (await send(`${biz(b)}/leads/${enc(id)}/export.csv`)).text(),
 
   listMembers: (b) => request(`${biz(b)}/members`),
+  inviteMember: (b, input) => request(`${biz(b)}/members/invite`, json("POST", input)),
+  resendInvite: (b, id) => request(`${biz(b)}/members/${enc(id)}/resend-invite`, json("POST")),
+  updateMember: (b, id, input) => request(`${biz(b)}/members/${enc(id)}`, json("PATCH", input)),
+  removeMember: (b, id) => request(`${biz(b)}/members/${enc(id)}`, json("DELETE")),
+  listRoles: (b) => request(`${biz(b)}/roles`),
+  createRole: (b, input) => request(`${biz(b)}/roles`, json("POST", input)),
+  updateRole: (b, id, input) => request(`${biz(b)}/roles/${enc(id)}`, json("PATCH", input)),
+  deleteRole: (b, id) => request(`${biz(b)}/roles/${enc(id)}`, json("DELETE")),
+
+  listNotifications: (b, q) => request(`${biz(b)}/notifications${qs({ unread: q.unread ? "true" : undefined })}`),
+  markNotificationsRead: (b, input) => request(`${biz(b)}/notifications/read`, json("POST", input)),
+  getNotificationSettings: (b) => request(`${biz(b)}/notifications/settings`),
+  updateNotificationSettings: (b, input) => request(`${biz(b)}/notifications/settings`, json("PATCH", input)),
+  getPushPublicKey: async () => (await request<{ key: string | null }>("/push/public-key")).key,
+  savePushSubscription: (subscription) => request("/push/subscribe", json("POST", subscription)),
+  deletePushSubscription: (endpoint) => request("/push/subscribe", json("DELETE", { endpoint })),
+
+  listContacts: (b, q) =>
+    request(`${biz(b)}/contacts${qs({ search: q.search, listId: q.listId, optIn: q.optIn, limit: q.limit, cursor: q.cursor })}`),
+  listContactLists: (b) => request(`${biz(b)}/lists`),
+  createContactList: (b, input) => request(`${biz(b)}/lists`, json("POST", input)),
+  renameContactList: (b, id, input) => request(`${biz(b)}/lists/${enc(id)}`, json("PATCH", input)),
+  deleteContactList: (b, id) => request(`${biz(b)}/lists/${enc(id)}`, json("DELETE")),
+  previewImport: (b, file) => {
+    const form = new FormData();
+    form.append("file", file);
+    return request(`${biz(b)}/contacts/import/preview`, { method: "POST", body: form });
+  },
+  confirmImport: (b, input) => request(`${biz(b)}/contacts/import/confirm`, json("POST", input)),
+
+  getSync: (b) => request(`${biz(b)}/sync`),
+  startSync: (b, input) => request(`${biz(b)}/sync`, json("POST", input)),
+  listReview: (b) => request(`${biz(b)}/sync/review`),
+  resolveReview: (b, leadId, input) => request(`${biz(b)}/sync/review/${enc(leadId)}`, json("POST", input)),
+
+  listScheduled: (b, q) => request(`${biz(b)}/scheduled${qs({ leadId: q.leadId, state: q.state })}`),
+  scheduleMessage: (b, input) => request(`${biz(b)}/scheduled`, json("POST", input)),
+  updateScheduled: (b, id, input) => request(`${biz(b)}/scheduled/${enc(id)}`, json("PATCH", input)),
+  cancelScheduled: (b, id) => request(`${biz(b)}/scheduled/${enc(id)}/cancel`, json("POST")),
+
+  listBroadcasts: (b) => request(`${biz(b)}/broadcasts`),
+  getBroadcast: (b, id) => request(`${biz(b)}/broadcasts/${enc(id)}`),
+  estimateBroadcast: (b, input) => request(`${biz(b)}/broadcasts/estimate`, json("POST", input)),
+  sendBroadcast: (b, input) => request(`${biz(b)}/broadcasts`, json("POST", input)),
+  pauseBroadcast: (b, id) => request(`${biz(b)}/broadcasts/${enc(id)}/pause`, json("POST")),
+  resumeBroadcast: (b, id) => request(`${biz(b)}/broadcasts/${enc(id)}/resume`, json("POST")),
+
+  getBilling: (b, month) => request(`${biz(b)}/billing${qs({ month })}`),
+  setSpendLimit: (b, input) => request(`${biz(b)}/billing/limit`, json("PUT", input)),
+
+  listNumbers: (b) => request(`${biz(b)}/whatsapp/numbers`),
+  addNumber: (b, input) => request(`${biz(b)}/whatsapp/numbers`, json("POST", input)),
 
   listReplies: (b) => request(`${biz(b)}/replies`),
   createReply: (b, input) => request(`${biz(b)}/replies`, json("POST", input)),

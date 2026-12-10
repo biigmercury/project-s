@@ -4,8 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, LogOut, Moon } from "lucide-react";
 import { describeError } from "@/lib/api/errors";
 import { setTheme, useTheme } from "@/lib/theme";
-import type { CurrentUser, Role } from "@/lib/api/types";
-import { ROLE_LABEL } from "@/lib/session/permissions";
+import type { CurrentUser } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
 import { useSignOut } from "@/features/auth/use-auth";
 import { Avatar } from "@/components/ui/avatar";
@@ -14,11 +13,12 @@ import { Button } from "@/components/ui/button";
 /** Header account button: who you are, your role here, and Sign out. */
 export function UserMenu({
   user,
-  role,
+  roleName,
   businessName,
 }: {
   user: CurrentUser;
-  role: Role;
+  /** "Owner", "Manager", "Staff" or a custom role's name. */
+  roleName: string;
   businessName: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -77,7 +77,7 @@ export function UserMenu({
             </div>
           </div>
           <p className="text-xs text-ink-muted">
-            {ROLE_LABEL[role]} in <span className="text-ink">{businessName}</span>
+            {roleName} in <span className="text-ink">{businessName}</span>
           </p>
           <ThemeSwitch />
           <SignOutButton className="w-full" />

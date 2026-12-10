@@ -1,4 +1,4 @@
-import { CalendarClock, ChartColumnBig, LayoutGrid, MessageSquareText, Settings, type LucideIcon } from "lucide-react";
+import { CalendarClock, ChartColumnBig, Contact, LayoutGrid, Megaphone, MessageSquareText, Settings, Wallet, type LucideIcon } from "lucide-react";
 import type { Permission } from "@/lib/session/permissions";
 
 export interface NavItem {
@@ -11,12 +11,18 @@ export interface NavItem {
   badge?: "attention" | "followUps";
 }
 
+/** The phone bar fits this many; the rest go under "More". */
+export const MOBILE_BAR_SLOTS = 5;
+
 /** Only routes that exist are listed; items are added as each screen ships. */
 export const NAV_ITEMS: NavItem[] = [
   { href: "/dashboard", label: "Leads", icon: LayoutGrid, badge: "attention" },
   { href: "/follow-ups", label: "Follow-ups", icon: CalendarClock, permission: "followup:view", badge: "followUps" },
+  { href: "/contacts", label: "Contacts", icon: Contact, permission: "contacts:lists" },
+  { href: "/broadcasts", label: "Broadcasts", icon: Megaphone, permission: "broadcast:send" },
   { href: "/replies", label: "Replies", icon: MessageSquareText, permission: "replies:view" },
   { href: "/insights", label: "Insights", icon: ChartColumnBig, permission: "insights:view" },
+  { href: "/billing", label: "Billing", icon: Wallet, permission: "billing:view" },
   { href: "/settings", label: "Settings", icon: Settings, permission: "settings:view" },
 ];
 

@@ -15,6 +15,9 @@ import { ChipsInput } from "@/components/ui/chips-input";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Field, inputClass } from "@/components/ui/field";
 import { SectionCard } from "@/components/ui/section-card";
+import { SettingsTabs } from "@/components/settings/settings-tabs";
+import { ChatSyncCard } from "@/components/sync/chat-sync-card";
+import { NumbersCard } from "@/components/sync/numbers-card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/states";
 import { Switch } from "@/components/ui/switch";
@@ -31,15 +34,18 @@ export function SettingsView() {
         <h1 className="font-display text-2xl font-medium tracking-tight md:text-[1.75rem]">Settings</h1>
         <p className="text-sm text-ink-muted">Your WhatsApp connection and how auto-reply behaves.</p>
       </div>
+      <SettingsTabs />
 
       {!can("settings:edit") ? (
         <p role="status" className="flex items-center gap-2 rounded-2xl bg-surface-3 px-4 py-3 text-sm text-ink-muted">
           <Eye className="size-4 shrink-0" aria-hidden />
-          You can view these settings. Only owners can change them.
+          You can view these settings. Only the owner can change them.
         </p>
       ) : null}
 
       <WhatsAppSection canManage={can("connection:manage")} />
+      <NumbersCard canManage={can("connection:manage")} />
+      <ChatSyncCard canManage={can("connection:manage")} />
 
       {settings.isPending ? (
         <div role="status" className="space-y-4">

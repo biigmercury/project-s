@@ -1,0 +1,243 @@
+"use client";
+
+import { useId, useState } from "react";
+import Link from "next/link";
+import { Bot, CheckCircle2, ListChecks, Loader2, RefreshCw, ShieldCheck } from "lucide-react";
+import { describeError } from "@/lib/api/errors";
+import type { LeadStatus, SortMode } from "@/lib/api/types";
+import { LEAD_STATUS_LABEL, LEAD_STATUSES } from "@/lib/domain/lead-status";
+import { formatPhone, formatRelativeShort } from "@/lib/format";
+import { cn } from "@/lib/cn";
+import { useResolveReview, useReview, useStartSync, useSync } from "@/features/sync/use-sync";
+import { useWhatsApp } from "@/features/settings/use-settings";
+import { Button } from "@/components/ui/button";
+import { Modal } from "@/components/ui/modal";
+import { SectionCard } from "@/components/ui/section-card";
+import { Skeleton } from "@/components/ui/skeleton";
+
+/**
+ * Chat sync (PRD v4): bring existing WhatsApp chats in, then sort them into
+ * statuses by hand or automatically. Automatic sorting reads recent messages,
+ * so it needs the owner's consent first. Low-confidence chats go to "Needs review".
+ */
+export function ChatSyncCard({ canManage }: { canManage: boolean }) {
+  const sync = useSync();
+  const wa = useWhatsApp();
+  const [choosing, setChoosing] = useState(false);
+  const s = sync.data;
+  const running = s?.status === "SYNCING" || s?.status === "SORTING";
+  const connected = wa.data?.status === "CONNECTED";
+
+  return (
+    <SectionCard
+      id="chat-sync"
+      title="Chat sync and sorting"
+      description="Bring in the chats already on your WhatsApp number and sort them into New, Engaged, Converted and so on."
+    >
+      {!s ? (
+        <Skeleton className="h-20 w-full rounded-2xl" />
+      ) : (
+        <div className="space-y-4">
+          {s.status === "NOT_STARTED" ? (
+            <p className="text-sm text-ink-muted">Not synced yet. Only recent chats that your phone shares come in; older contacts can be imported from a file.</p>
+          ) : running ? (
+            <div role="status" className="flex items-center gap-3 rounded-2xl bg-surface-2 px-3 py-3 text-sm">
+              <Loader2 className="size-4 animate-spin text-ink-muted" aria-hidden />
+              {s.status === "SYNCING" ? "Bringing in your chats…" : `Sorting ${s.chatsFound} chats…`}
+            </div>
+          ) : s.status === "FAILED" ? (
+            <p role="alert" className="text-sm text-danger-text">
+              The last sync didn&apos;t finish. Try again.
+            </p>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Stat label="Chats found" value={s.chatsFound} />
+              <Stat label={s.sortMode === "AUTOMATIC" ? "Sorted automatically" : "Ready to sort"} value={s.sortMode === "AUTOMATIC" ? s.chatsSorted : s.chatsFound} />
+              <Stat label="Needs review" value={s.needsReview} tone={s.needsReview ? "warn" : undefined} />
+            </div>
+          )}
+
+          {s.finishedAt ? (
+            <p className="text-xs text-ink-subtle">
+              Last synced {formatRelativeShort(s.finishedAt)} · {s.sortMode === "AUTOMATIC" ? "sorted automatically" : "sorting by hand"}
+              {s.consentAt ? ` · reading agreed ${formatRelativeShort(s.consentAt)}` : ""}
+            </p>
+          ) : null}
+
+          {s.needsReview > 0 && !running ? <ReviewList /> : null}
+
+          {canManage ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant={s.status === "NOT_STARTED" ? "primary" : "secondary"}
+                size="sm"
+                icon={<RefreshCw className="size-4" aria-hidden />}
+                disabled={running || !connected}
+                onClick={() => setChoosing(true)}
+              >
+                {s.status === "NOT_STARTED" ? "Sync my chats" : "Sync again"}
+              </Button>
+              {!connected && wa.data ? <span className="text-xs text-ink-muted">Connect WhatsApp first.</span> : null}
+            </div>
+          ) : null}
+        </div>
+      )}
+      {choosing ? <SortChoice onClose={() => setChoosing(false)} /> : null}
+    </SectionCard>
+  );
+}
+
+function Stat({ label, value, tone }: { label: string; value: number; tone?: "warn" }) {
+  return (
+    <div className={cn("rounded-2xl px-3 py-2.5", tone === "warn" ? "bg-warning-soft" : "bg-surface-2")}>
+      <p className="font-display text-xl font-medium tabular-nums">{value}</p>
+      <p className="text-xs text-ink-muted">{label}</p>
+    </div>
+  );
+}
+
+function SortChoice({ onClose }: { onClose: () => void }) {
+  const start = useStartSync();
+  const [mode, setMode] = useState<SortMode>("AUTOMATIC");
+  const [consent, setConsent] = useState(false);
+  const consentId = useId();
+  const blocked = mode === "AUTOMATIC" && !consent;
+
+  return (
+    <Modal
+      open
+      title="How should we sort your chats?"
+      description="You can change a lead's status any time afterwards."
+      onClose={onClose}
+      busy={start.isPending}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={start.isPending}>
+            Cancel
+          </Button>
+          <Button variant="primary" loading={start.isPending} disabled={blocked} onClick={() => start.mutate({ sortMode: mode, consent }, { onSuccess: onClose })}>
+            Start sync
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-3" role="radiogroup" aria-label="Sorting">
+        <Choice
+          selected={mode === "AUTOMATIC"}
+          onSelect={() => setMode("AUTOMATIC")}
+          icon={<Bot className="size-4" aria-hidden />}
+          title="Sort automatically"
+          body="We read each chat's recent messages and pick a status. Chats we're unsure about go to Needs review for you to check. Best for large numbers of chats."
+        />
+        <Choice
+          selected={mode === "MANUAL"}
+          onSelect={() => setMode("MANUAL")}
+          icon={<ListChecks className="size-4" aria-hidden />}
+          title="Sort by hand"
+          body="Every chat comes in as New and your team sets the status. Nothing is read automatically."
+        />
+        {mode === "AUTOMATIC" ? (
+          <label htmlFor={consentId} className="flex cursor-pointer items-start gap-3 rounded-2xl border border-line p-3 text-sm">
+            <input id={consentId} type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-[var(--color-lime-strong)]" />
+            <span>
+              <span className="flex items-center gap-1.5 font-medium">
+                <ShieldCheck className="size-4 text-lime-text" aria-hidden />I agree to recent chats being read to sort them
+              </span>
+              <span className="block text-xs text-ink-muted">
+                Only the last messages of each chat are read, only to pick a status. Nothing is sent to customers, and messages aren&apos;t used for anything else.
+              </span>
+            </span>
+          </label>
+        ) : null}
+        {start.error ? (
+          <p role="alert" className="text-sm text-danger-text">
+            {describeError(start.error)}
+          </p>
+        ) : null}
+      </div>
+    </Modal>
+  );
+}
+
+function Choice({ selected, onSelect, icon, title, body }: { selected: boolean; onSelect: () => void; icon: React.ReactNode; title: string; body: string }) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={selected}
+      onClick={onSelect}
+      className={cn(
+        "flex w-full items-start gap-3 rounded-2xl border p-3 text-left transition-colors",
+        selected ? "border-lime-strong bg-lime-soft/50" : "border-line hover:bg-surface",
+      )}
+    >
+      <span className={cn("mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full", selected ? "bg-lime text-on-lime" : "bg-surface-3 text-ink-muted")}>{icon}</span>
+      <span>
+        <span className="block text-sm font-medium">{title}</span>
+        <span className="block text-xs text-ink-muted">{body}</span>
+      </span>
+      {selected ? <CheckCircle2 className="ml-auto size-5 shrink-0 text-lime-text" aria-hidden /> : null}
+    </button>
+  );
+}
+
+/** Low-confidence chats: confirm the suggested status or pick another. */
+function ReviewList() {
+  const review = useReview();
+  const resolve = useResolveReview();
+  if (!review.data?.length) return null;
+  return (
+    <div className="space-y-2">
+      <h3 className="text-sm font-medium">Needs review</h3>
+      <ul className="space-y-2">
+        {review.data.map((r) => (
+          <ReviewRow key={r.leadId} item={r} saving={resolve.isPending && resolve.variables?.leadId === r.leadId} onPick={(status) => resolve.mutate({ leadId: r.leadId, status })} />
+        ))}
+      </ul>
+      {resolve.error ? (
+        <p role="alert" className="text-sm text-danger-text">
+          {describeError(resolve.error)}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function ReviewRow({
+  item,
+  saving,
+  onPick,
+}: {
+  item: { leadId: string; conversationId: string; name: string | null; phone: string; suggestedStatus: LeadStatus; confidence: number; lastMessage: string };
+  saving: boolean;
+  onPick: (status: LeadStatus) => void;
+}) {
+  const [status, setStatus] = useState<LeadStatus>(item.suggestedStatus);
+  const selectId = useId();
+  return (
+    <li className="flex flex-wrap items-center gap-3 rounded-2xl bg-surface-2 px-3 py-2.5">
+      <div className="min-w-[min(100%,12rem)] flex-1">
+        <Link href={`/conversations/${item.conversationId}`} className="text-sm font-medium hover:underline">
+          {item.name ?? formatPhone(item.phone)}
+        </Link>
+        <p className="truncate text-xs text-ink-muted">“{item.lastMessage}”</p>
+        <p className="text-xs text-ink-subtle">
+          Suggested {LEAD_STATUS_LABEL[item.suggestedStatus]} · {Math.round(item.confidence * 100)}% sure
+        </p>
+      </div>
+      <label htmlFor={selectId} className="sr-only">
+        Status for {item.name ?? item.phone}
+      </label>
+      <select id={selectId} value={status} onChange={(e) => setStatus(e.target.value as LeadStatus)} className="h-9 rounded-full border border-line bg-surface px-3 text-sm">
+        {LEAD_STATUSES.map((s) => (
+          <option key={s} value={s}>
+            {LEAD_STATUS_LABEL[s]}
+          </option>
+        ))}
+      </select>
+      <Button size="sm" variant="primary" loading={saving} onClick={() => onPick(status)}>
+        Confirm
+      </Button>
+    </li>
+  );
+}

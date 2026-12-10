@@ -1,3 +1,4 @@
+import { buildV2Tables, type V2Tables } from "./seed-v2";
 import type {
   AutomationMode,
   BusinessSettings,
@@ -115,10 +116,21 @@ export interface ConnectionRow {
   lastError: string | null;
 }
 
-export interface MockDb {
+export interface MembershipRow {
+  userId: string;
+  businessId: string;
+  role: Role;
+  /** Custom roles only: the role record. */
+  roleId?: string;
+  /** Invited but not yet accepted. */
+  invited?: boolean;
+  createdAt: string;
+}
+
+export interface MockDb extends V2Tables {
   users: MockUser[];
   businesses: { id: string; name: string; slug: string }[];
-  memberships: { userId: string; businessId: string; role: Role; createdAt: string }[];
+  memberships: MembershipRow[];
   leads: LeadRow[];
   conversations: ConversationRow[];
   messages: MessageRow[];
@@ -133,6 +145,8 @@ export const USERS = {
   amara: { id: "usr_amara", name: "Amara Okafor", email: "amara@example.com", password: DEMO_PASSWORD },
   tunde: { id: "usr_tunde", name: "Tunde Bello", email: "tunde@example.com", password: DEMO_PASSWORD },
   chidi: { id: "usr_chidi", name: "Chidi Eze", email: "chidi@example.com", password: DEMO_PASSWORD },
+  ngozi: { id: "usr_ngozi", name: "Ngozi Adeyemi", email: "ngozi@example.com", password: DEMO_PASSWORD },
+  bisi: { id: "usr_bisi", name: "Bisi Lawal", email: "bisi@example.com", password: DEMO_PASSWORD },
 } satisfies Record<string, MockUser>;
 
 export const BIZ_SKILLBOOST = "biz_skillboost";
@@ -759,6 +773,7 @@ export function buildSeed(now: number = Date.now()): MockDb {
   }
 
   return {
+    ...buildV2Tables({ leads, conversations, at, D }),
     users: Object.values(USERS),
     businesses: [
       { id: BIZ_SKILLBOOST, name: "Skillboost", slug: "skillboost" },
@@ -769,6 +784,8 @@ export function buildSeed(now: number = Date.now()): MockDb {
       { userId: USERS.tunde.id, businessId: BIZ_SKILLBOOST, role: "STAFF", createdAt: at(20 * D) },
       { userId: USERS.chidi.id, businessId: BIZ_ISOLATION, role: "OWNER", createdAt: at(30 * D) },
       { userId: USERS.amara.id, businessId: BIZ_ISOLATION, role: "STAFF", createdAt: at(15 * D) },
+      { userId: USERS.ngozi.id, businessId: BIZ_SKILLBOOST, role: "MANAGER", createdAt: at(25 * D) },
+      { userId: USERS.bisi.id, businessId: BIZ_SKILLBOOST, role: "CUSTOM", roleId: "role_hr", createdAt: at(10 * D) },
     ],
     leads,
     conversations,

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { Archive, ArchiveRestore, Hand, Play, Siren, Zap } from "lucide-react";
+import { Archive, ArchiveRestore, Eye, Hand, Play, Siren, Undo2, Zap } from "lucide-react";
 import type { Conversation } from "@/lib/api/types";
 import { describeError } from "@/lib/api/errors";
 import { formatRelativeShort } from "@/lib/format";
@@ -14,10 +14,13 @@ interface TakeoverBarProps {
   conversation: Conversation;
   currentUserId: string;
   canTakeOver: boolean;
-  busy: "takeover" | "resume" | "close" | "reopen" | null;
+  /** The owner can release a chat a teammate is holding (e.g. they went home). */
+  canRelease: boolean;
+  busy: "takeover" | "resume" | "close" | "reopen" | "handback" | null;
   error: unknown;
   onTakeOver: () => void;
   onResume: () => void;
+  onHandBack: () => void;
   onClose: () => void;
   onReopen: () => void;
 }
@@ -31,21 +34,24 @@ function modeOf(c: Conversation, currentUserId: string): Mode {
 }
 
 /**
- * The automation lock (FR-10). State always comes from the server response,
- * never flipped optimistically, so the UI can't claim auto-reply is paused when it isn't.
+ * The automation lock (FR-10) and the handling lock (PRD v4): the first person
+ * to take over owns the chat until they hand it back; nobody else can reply or
+ * take it from them. State always comes from the server response.
  */
 export function TakeoverBar({
   conversation,
   currentUserId,
   canTakeOver,
+  canRelease,
   busy,
   error,
   onTakeOver,
   onResume,
+  onHandBack,
   onClose,
   onReopen,
 }: TakeoverBarProps) {
-  const [confirm, setConfirm] = useState<"resume" | "takeover_from" | null>(null);
+  const [confirm, setConfirm] = useState<"resume" | "handback" | "release" | null>(null);
   const mode = modeOf(conversation, currentUserId);
   const since = conversation.modeChangedAt ? formatRelativeShort(conversation.modeChangedAt) : null;
   // A teammate replying in the WhatsApp phone app pauses auto-reply with no person attached.
@@ -87,14 +93,14 @@ export function TakeoverBar({
     mine: {
       icon: <Hand className="size-4" aria-hidden />,
       title: "You're handling this conversation",
-      detail: `Auto-reply is paused${since ? ` since ${since}` : ""}. Nothing is sent automatically until you resume it.`,
+      detail: `Only you can reply${since ? ` · since ${since}` : ""}. Hand it back if someone else should take it.`,
       className: "bg-surface ring-1 ring-inset ring-line-strong",
       iconClass: "bg-ink text-canvas",
     },
     someone_else: {
-      icon: <Hand className="size-4" aria-hidden />,
+      icon: <Eye className="size-4" aria-hidden />,
       title: `${handler} is handling this conversation`,
-      detail: `Auto-reply is paused${since ? ` since ${since}` : ""}.`,
+      detail: `Only they can reply until they hand it back${since ? ` · since ${since}` : ""}. You're viewing it.`,
       className: "bg-surface ring-1 ring-inset ring-line-strong",
       iconClass: "bg-ink text-canvas",
     },
@@ -117,57 +123,52 @@ export function TakeoverBar({
           </div>
         </div>
 
-        {canTakeOver ? (
-          <div className="flex max-w-full flex-wrap gap-2">
-            {mode === "auto" ? (
-              <>
-                <Button variant="ghost" size="sm" onClick={onClose} loading={busy === "close"} disabled={disabled} icon={<Archive className="size-4" aria-hidden />}>
-                  Close
-                </Button>
-                {/* Phones: the composer's full-width "Pause auto-reply & take over" does this. */}
-                <Button
-                  variant="primary"
-                  size="sm"
-                  onClick={onTakeOver}
-                  loading={busy === "takeover"}
-                  disabled={disabled}
-                  icon={<Hand className="size-4" aria-hidden />}
-                  className="max-sm:hidden"
-                >
-                  Take over
-                </Button>
-              </>
-            ) : null}
-            {mode === "closed" ? (
-              <Button variant="primary" size="sm" onClick={onReopen} loading={busy === "reopen"} disabled={disabled} icon={<ArchiveRestore className="size-4" aria-hidden />}>
-                Reopen
+        <div className="flex max-w-full flex-wrap gap-2">
+          {canTakeOver && mode === "auto" ? (
+            <>
+              <Button variant="ghost" size="sm" onClick={onClose} loading={busy === "close"} disabled={disabled} icon={<Archive className="size-4" aria-hidden />}>
+                Close
               </Button>
-            ) : null}
-            {mode === "needs_person" ? (
-              <Button variant="primary" size="sm" onClick={onTakeOver} loading={busy === "takeover"} disabled={disabled} icon={<Hand className="size-4" aria-hidden />}>
-                Take over
-              </Button>
-            ) : null}
-            {mode === "someone_else" ? (
-              <Button variant="primary" size="sm" onClick={() => setConfirm("takeover_from")} disabled={disabled} icon={<Hand className="size-4" aria-hidden />}>
-                Take over
-              </Button>
-            ) : null}
-            {mode === "needs_person" || mode === "mine" || mode === "someone_else" ? (
+              {/* Phones: the composer's full-width "Pause auto-reply & take over" does this. */}
               <Button
-                // Lime only when you're handling it. When a teammate is, resuming
-                // takes the chat from them, so it shouldn't be the loudest button.
-                variant={mode === "mine" ? "primary" : "ghost"}
+                variant="primary"
                 size="sm"
-                onClick={() => setConfirm("resume")}
+                onClick={onTakeOver}
+                loading={busy === "takeover"}
                 disabled={disabled}
-                icon={<Play className="size-4" aria-hidden />}
+                icon={<Hand className="size-4" aria-hidden />}
+                className="max-sm:hidden"
               >
+                Take over
+              </Button>
+            </>
+          ) : null}
+          {canTakeOver && mode === "closed" ? (
+            <Button variant="primary" size="sm" onClick={onReopen} loading={busy === "reopen"} disabled={disabled} icon={<ArchiveRestore className="size-4" aria-hidden />}>
+              Reopen
+            </Button>
+          ) : null}
+          {canTakeOver && mode === "needs_person" ? (
+            <Button variant="primary" size="sm" onClick={onTakeOver} loading={busy === "takeover"} disabled={disabled} icon={<Hand className="size-4" aria-hidden />}>
+              Take over
+            </Button>
+          ) : null}
+          {mode === "mine" ? (
+            <>
+              <Button variant="ghost" size="sm" onClick={() => setConfirm("handback")} disabled={disabled} icon={<Undo2 className="size-4" aria-hidden />}>
+                Hand back
+              </Button>
+              <Button variant="primary" size="sm" onClick={() => setConfirm("resume")} disabled={disabled} icon={<Play className="size-4" aria-hidden />}>
                 Resume auto-reply
               </Button>
-            ) : null}
-          </div>
-        ) : null}
+            </>
+          ) : null}
+          {mode === "someone_else" && canRelease ? (
+            <Button variant="ghost" size="sm" onClick={() => setConfirm("release")} disabled={disabled} icon={<Undo2 className="size-4" aria-hidden />}>
+              Release chat
+            </Button>
+          ) : null}
+        </div>
       </div>
 
       {error ? (
@@ -189,14 +190,26 @@ export function TakeoverBar({
         }}
       />
       <ConfirmDialog
-        open={confirm === "takeover_from"}
-        title={`Take over from ${conversation.takenOverBy?.name ?? "your teammate"}?`}
-        description="They're currently handling this conversation. Only one person can reply at a time; you'll become the person handling it."
-        confirmLabel="Take over"
-        loading={busy === "takeover"}
+        open={confirm === "handback"}
+        title="Hand this chat back?"
+        description="It goes back to the queue as Needs a person, and your team gets a ping. The first person to take over gets it."
+        confirmLabel="Hand back"
+        loading={busy === "handback"}
         onCancel={() => setConfirm(null)}
         onConfirm={() => {
-          onTakeOver();
+          onHandBack();
+          setConfirm(null);
+        }}
+      />
+      <ConfirmDialog
+        open={confirm === "release"}
+        title={`Release this chat from ${conversation.takenOverBy?.name ?? "your teammate"}?`}
+        description="They won't be able to reply any more. It goes back to the queue as Needs a person, and your team gets a ping."
+        confirmLabel="Release chat"
+        loading={busy === "handback"}
+        onCancel={() => setConfirm(null)}
+        onConfirm={() => {
+          onHandBack();
           setConfirm(null);
         }}
       />
