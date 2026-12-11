@@ -162,3 +162,14 @@ export function plainPreview(text: string): string {
     .replace(/\s+/g, " ")
     .trim();
 }
+
+/** Money in minor units (kobo for NGN) → "₦1,200" or "₦12.50". */
+export function formatMoney(minor: number, currency = "NGN"): string {
+  const major = minor / 100;
+  return new Intl.NumberFormat("en-NG", {
+    style: "currency",
+    currency,
+    minimumFractionDigits: Number.isInteger(major) ? 0 : 2,
+    maximumFractionDigits: 2,
+  }).format(major);
+}

@@ -6,7 +6,7 @@ import { api } from "@/lib/api";
 import type { BusinessMembership, CurrentUser, Role } from "@/lib/api/types";
 import { queryKeys } from "@/lib/query-keys";
 import { useLocalStorage } from "@/lib/use-local-storage";
-import { roleCan, type Permission } from "./permissions";
+import { permissionsOf, roleNameOf, type Permission } from "./permissions";
 
 /**
  * Session + active workspace.
@@ -19,6 +19,8 @@ interface Workspace {
   businessId: string;
   businessName: string;
   role: Role;
+  /** "Owner", "Manager", "Staff" or the custom role's name. */
+  roleName: string;
 }
 
 interface SessionContextValue {
@@ -66,7 +68,9 @@ export function useSessionState(): SessionState {
       businessId: active.id,
       businessName: active.name,
       role: active.role,
+      roleName: roleNameOf(active),
     };
+    const allowed = permissionsOf(active);
     return {
       status: "ready",
       value: {
@@ -74,7 +78,7 @@ export function useSessionState(): SessionState {
         memberships,
         workspace,
         setActiveBusiness,
-        can: (permission) => roleCan(workspace.role, permission),
+        can: (permission) => allowed.has(permission),
       },
     };
   }, [session, storedBusinessId, setActiveBusiness]);

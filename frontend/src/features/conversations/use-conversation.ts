@@ -47,6 +47,7 @@ function useConversationAction(conversationId: string, run: (businessId: string,
 
 export const useTakeOver = (id: string) => useConversationAction(id, api.takeOver);
 export const useResume = (id: string) => useConversationAction(id, api.resume);
+export const useHandBack = (id: string) => useConversationAction(id, api.handBack);
 export const useCloseConversation = (id: string) => useConversationAction(id, api.closeConversation);
 export const useReopenConversation = (id: string) => useConversationAction(id, api.reopenConversation);
 

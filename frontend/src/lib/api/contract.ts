@@ -1,4 +1,21 @@
 import type {
+  AppNotification,
+  BillingSummary,
+  Broadcast,
+  BroadcastEstimate,
+  ChatSync,
+  Contact,
+  ContactList,
+  ImportPreview,
+  ImportResult,
+  NotificationSettings,
+  OptInStatus,
+  ReviewItem,
+  RoleDTO,
+  ScheduledMessage,
+  SortMode,
+  WhatsAppNumber,
+  BusinessMembership,
   BusinessSettings,
   Conversation,
   ConversationDetail,
@@ -81,6 +98,45 @@ export interface ExportQuery {
   includeMessages?: boolean;
 }
 
+export interface SignUpInput {
+  name: string;
+  businessName: string;
+  email: string;
+  password: string;
+}
+
+export interface RoleInput {
+  name: string;
+  permissions: string[];
+}
+
+export interface ContactQuery {
+  search?: string;
+  listId?: string;
+  optIn?: OptInStatus;
+  limit?: number;
+  cursor?: string;
+}
+
+export interface ImportConfirmInput {
+  importId: string;
+  /** Add to an existing list, or create one with this name. */
+  listId?: string;
+  newListName?: string;
+  /** The owner confirms every contact messaged the business first. */
+  messagedFirst: boolean;
+}
+
+export interface BroadcastInput {
+  name: string;
+  text: string;
+  templateName?: string | null;
+  /** null = every opted-in contact. */
+  listId: string | null;
+  /** null = send now. */
+  scheduledAt?: ISODateString | null;
+}
+
 export interface ApiClient {
   // Auth -------------------------------------------------------------------
   /** 401 "Email or password is incorrect"; 429 after 10 attempts in 15 minutes. */
@@ -90,6 +146,21 @@ export interface ApiClient {
   getSession(): Promise<SessionDTO>;
   updateProfile(input: { name: string }): Promise<SessionDTO>;
   changePassword(input: { currentPassword: string; newPassword: string }): Promise<void>;
+  /** 202: emails a 6-digit code. 409 when the email already has an account. */
+  signUp(input: SignUpInput): Promise<void>;
+  /** Signs in and creates the business. 400 for a wrong or expired code. */
+  verifyEmail(input: { email: string; code: string }): Promise<SessionDTO>;
+  resendCode(input: { email: string }): Promise<void>;
+  /** Always 204, whether or not the email has an account. */
+  forgotPassword(input: { email: string }): Promise<void>;
+  resetPassword(input: { token: string; password: string }): Promise<void>;
+  /** Where the browser goes to start Google sign-in. */
+  googleSignInUrl(returnTo: string): string;
+  /** Who invited you and to what, for the accept page. 404 for a used or expired link. */
+  getInvite(token: string): Promise<{ email: string; businessName: string; roleName: string; invitedBy: string; hasAccount: boolean }>;
+  /** POST /businesses: a new workspace (Add account); you become its owner. */
+  createBusiness(input: { name: string }): Promise<BusinessMembership>;
+  acceptInvite(token: string, input: { name?: string; password?: string }): Promise<SessionDTO>;
 
   // Conversations ------------------------------------------------------------
   listConversations(businessId: string, query: ConversationListQuery): Promise<Page<ConversationListItem>>;
@@ -97,6 +168,8 @@ export interface ApiClient {
   getConversation(businessId: string, conversationId: string): Promise<ConversationDetail>;
   takeOver(businessId: string, conversationId: string): Promise<Conversation>;
   resume(businessId: string, conversationId: string): Promise<Conversation>;
+  /** Handler only (or the owner): back to "needs a person", and every staff member is pinged again. */
+  handBack(businessId: string, conversationId: string): Promise<Conversation>;
   closeConversation(businessId: string, conversationId: string): Promise<Conversation>;
   reopenConversation(businessId: string, conversationId: string): Promise<Conversation>;
   /** Only after take-over (409 otherwise, or if the customer opted out). */
@@ -114,8 +187,67 @@ export interface ApiClient {
   /** One chat as a single table: Customer, Phone, Time, From, Sender, Message, Status. */
   exportChatCsv(businessId: string, leadId: string): Promise<string>;
 
-  // Members ----------------------------------------------------------------
+  // Team: members, invites, roles (writes are owner only) ----------------------
   listMembers(businessId: string): Promise<{ items: Member[] }>;
+  inviteMember(businessId: string, input: { email: string; roleId: string }): Promise<Member>;
+  resendInvite(businessId: string, userId: string): Promise<void>;
+  /** A business always keeps one owner. */
+  updateMember(businessId: string, userId: string, input: { roleId: string }): Promise<Member>;
+  /** Chats they were handling go back to "needs a person". */
+  removeMember(businessId: string, userId: string): Promise<void>;
+  listRoles(businessId: string): Promise<{ items: RoleDTO[] }>;
+  createRole(businessId: string, input: RoleInput): Promise<RoleDTO>;
+  updateRole(businessId: string, roleId: string, input: Partial<RoleInput>): Promise<RoleDTO>;
+  /** 409 while members still have this role. */
+  deleteRole(businessId: string, roleId: string): Promise<void>;
+
+  // Notifications ------------------------------------------------------------
+  listNotifications(businessId: string, query: { unread?: boolean }): Promise<{ items: AppNotification[]; unread: number }>;
+  markNotificationsRead(businessId: string, input: { ids: string[] } | { all: true }): Promise<void>;
+  getNotificationSettings(businessId: string): Promise<NotificationSettings>;
+  updateNotificationSettings(businessId: string, input: Partial<NotificationSettings>): Promise<NotificationSettings>;
+  /** VAPID public key for the browser's push subscription; null when push isn't set up. */
+  getPushPublicKey(): Promise<string | null>;
+  savePushSubscription(subscription: PushSubscriptionJSON): Promise<void>;
+  deletePushSubscription(endpoint: string): Promise<void>;
+
+  // Contacts and lists ---------------------------------------------------------
+  listContacts(businessId: string, query: ContactQuery): Promise<Page<Contact> & { total: number }>;
+  listContactLists(businessId: string): Promise<{ items: ContactList[] }>;
+  createContactList(businessId: string, input: { name: string }): Promise<ContactList>;
+  renameContactList(businessId: string, listId: string, input: { name: string }): Promise<ContactList>;
+  deleteContactList(businessId: string, listId: string): Promise<void>;
+  /** Parses the file; saves nothing. CSV, Excel (.xlsx) or vCard (.vcf). */
+  previewImport(businessId: string, file: File): Promise<ImportPreview>;
+  confirmImport(businessId: string, input: ImportConfirmInput): Promise<ImportResult>;
+
+  // Chat sync and sorting (owner) -------------------------------------------------
+  getSync(businessId: string): Promise<ChatSync>;
+  startSync(businessId: string, input: { sortMode: SortMode; consent: boolean }): Promise<ChatSync>;
+  listReview(businessId: string): Promise<{ items: ReviewItem[] }>;
+  resolveReview(businessId: string, leadId: string, input: { status: LeadStatus }): Promise<void>;
+
+  // Scheduled follow-ups ---------------------------------------------------------
+  listScheduled(businessId: string, query: { leadId?: string; state?: "SCHEDULED" }): Promise<{ items: ScheduledMessage[] }>;
+  scheduleMessage(businessId: string, input: { leadId: string; text: string; sendAt: ISODateString }): Promise<ScheduledMessage>;
+  updateScheduled(businessId: string, id: string, input: { text?: string; sendAt?: ISODateString }): Promise<ScheduledMessage>;
+  cancelScheduled(businessId: string, id: string): Promise<ScheduledMessage>;
+
+  // Broadcasts (Owner + Manager) ---------------------------------------------------
+  listBroadcasts(businessId: string): Promise<{ items: Broadcast[] }>;
+  getBroadcast(businessId: string, id: string): Promise<Broadcast>;
+  estimateBroadcast(businessId: string, input: { listId: string | null }): Promise<BroadcastEstimate>;
+  sendBroadcast(businessId: string, input: BroadcastInput): Promise<Broadcast>;
+  pauseBroadcast(businessId: string, id: string): Promise<Broadcast>;
+  resumeBroadcast(businessId: string, id: string): Promise<Broadcast>;
+
+  // Billing (Owner + Manager; limit is owner only) ----------------------------------
+  getBilling(businessId: string, month?: string): Promise<BillingSummary>;
+  setSpendLimit(businessId: string, input: { limitMinor: number | null }): Promise<BillingSummary>;
+
+  // WhatsApp numbers (owner) --------------------------------------------------------
+  listNumbers(businessId: string): Promise<{ items: WhatsAppNumber[] }>;
+  addNumber(businessId: string, input: { label: string }): Promise<WhatsAppNumber>;
 
   // Reply library & settings (writes are owner only) ------------------------
   listReplies(businessId: string): Promise<{ items: Reply[] }>;

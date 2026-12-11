@@ -16,6 +16,9 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/states";
 import { FollowUpRow } from "@/components/follow-ups/follow-up-row";
+import { ScheduledList } from "@/components/follow-ups/scheduled-list";
+import { SectionCard } from "@/components/ui/section-card";
+import { useScheduled } from "@/features/follow-ups/use-scheduled";
 
 // Follow-up leads always have an owner (the API requires one), so there's no "Unassigned" view.
 type Scope = "mine" | "all";
@@ -58,6 +61,7 @@ export function FollowUpsView() {
   const canEdit = can("lead:update");
 
   const queue = useFollowUpQueue(ASSIGNEE[scope]);
+  const scheduled = useScheduled({ state: "SCHEDULED" });
   const updateLead = useUpdateAnyLead();
   const [notice, setNotice] = useState<{ text: string; undo: (() => void) | null } | null>(null);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -115,7 +119,7 @@ export function FollowUpsView() {
         <div>
           <h1 className="font-display text-2xl font-medium tracking-tight md:text-[1.75rem]">Follow-ups</h1>
           <p className="mt-1 text-sm text-ink-muted">
-            Manual follow-ups, soonest first. Nothing is sent automatically.
+            Leads to follow up, soonest first. Scheduled messages are sent automatically unless they&apos;re cancelled.
           </p>
         </div>
         {queue.isFetching && !queue.isPending ? (
@@ -183,6 +187,12 @@ export function FollowUpsView() {
           </div>
         ) : null}
       </div>
+
+      {scheduled.data?.length ? (
+        <SectionCard title="Scheduled messages" description="Sent automatically at these times. Each stops by itself if the customer replies, opts out, converts or is lost.">
+          <ScheduledList items={scheduled.data} canEdit={can("followup:schedule")} showLead />
+        </SectionCard>
+      ) : null}
 
       {queue.isPending ? (
         <FollowUpsSkeleton />

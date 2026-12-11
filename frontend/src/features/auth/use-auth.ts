@@ -2,7 +2,7 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import type { LoginInput } from "@/lib/api/contract";
+import type { LoginInput, SignUpInput } from "@/lib/api/contract";
 import { queryKeys } from "@/lib/query-keys";
 import { SIGN_IN_PATH } from "@/lib/session/auth-redirect";
 
@@ -40,5 +40,47 @@ export function useUpdateProfile() {
 export function useChangePassword() {
   return useMutation({
     mutationFn: (input: { currentPassword: string; newPassword: string }) => api.changePassword(input),
+  });
+}
+
+export function useSignUp() {
+  return useMutation({ mutationFn: (input: SignUpInput) => api.signUp(input) });
+}
+
+/** The code from the email signs you in and creates the business. */
+export function useVerifyEmail() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { email: string; code: string }) => api.verifyEmail(input),
+    onSuccess: (session) => queryClient.setQueryData(queryKeys.session, session),
+  });
+}
+
+export function useResendCode() {
+  return useMutation({ mutationFn: (email: string) => api.resendCode({ email }) });
+}
+
+export function useForgotPassword() {
+  return useMutation({ mutationFn: (email: string) => api.forgotPassword({ email }) });
+}
+
+export function useResetPassword() {
+  return useMutation({ mutationFn: (input: { token: string; password: string }) => api.resetPassword(input) });
+}
+
+export function useAcceptInvite(token: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { name?: string; password?: string }) => api.acceptInvite(token, input),
+    onSuccess: (session) => queryClient.setQueryData(queryKeys.session, session),
+  });
+}
+
+/** Add account: a new business owned by you. The session is refetched so it appears in the switcher. */
+export function useCreateBusiness() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) => api.createBusiness({ name }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.session }),
   });
 }

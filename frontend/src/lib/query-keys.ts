@@ -12,6 +12,17 @@ export const queryKeys = {
   session: ["session"] as const,
   business: (b: string) => ["biz", b] as const,
   members: (b: string) => ["biz", b, "members"] as const,
+  roles: (b: string) => ["biz", b, "roles"] as const,
+  notifications: (b: string) => ["biz", b, "notifications"] as const,
+  notificationSettings: (b: string) => ["biz", b, "notification-settings"] as const,
+  contacts: (b: string) => ["biz", b, "contacts"] as const,
+  contactLists: (b: string) => ["biz", b, "contacts", "lists"] as const,
+  sync: (b: string) => ["biz", b, "sync"] as const,
+  review: (b: string) => ["biz", b, "sync", "review"] as const,
+  scheduled: (b: string) => ["biz", b, "conversations", "scheduled"] as const,
+  broadcasts: (b: string) => ["biz", b, "broadcasts"] as const,
+  billing: (b: string, month: string) => ["biz", b, "billing", month] as const,
+  numbers: (b: string) => ["biz", b, "numbers"] as const,
 
   conversations: (b: string) => ["biz", b, "conversations"] as const,
   conversationList: (b: string, q: Omit<ConversationListQuery, "cursor">) =>
@@ -38,4 +49,7 @@ export const POLL_MS = {
   pendingDelivery: 1_000,
   whatsappPairing: 3_000,
   live: 60_000,
+  notifications: 8_000,
+  broadcastSending: 1_500,
+  syncRunning: 1_500,
 } as const;

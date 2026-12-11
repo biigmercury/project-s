@@ -1,0 +1,208 @@
+"use client";
+
+import { useId, useState, type FormEvent } from "react";
+import { AlertTriangle, ChevronLeft, ChevronRight, Pencil } from "lucide-react";
+import { describeError } from "@/lib/api/errors";
+import type { CostCategory } from "@/lib/api/types";
+import { cn } from "@/lib/cn";
+import { formatMoney } from "@/lib/format";
+import { useWorkspace } from "@/lib/session/session-context";
+import { currentMonth, useBilling, useSetSpendLimit } from "@/features/billing/use-billing";
+import { Button } from "@/components/ui/button";
+import { Field, inputClass } from "@/components/ui/field";
+import { Modal } from "@/components/ui/modal";
+import { SectionCard } from "@/components/ui/section-card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { ErrorState } from "@/components/ui/states";
+
+const CATEGORY_LABEL: Record<CostCategory, string> = {
+  AUTO_REPLY: "Auto-replies",
+  STAFF_REPLY: "Team replies",
+  FOLLOW_UP: "Scheduled follow-ups",
+  BROADCAST: "Broadcasts",
+  TEMPLATE: "Template messages",
+};
+
+function shiftMonth(month: string, by: number): string {
+  const [y, m] = month.split("-").map(Number);
+  return currentMonth(new Date(y, m - 1 + by, 1));
+}
+
+function monthLabel(month: string): string {
+  const [y, m] = month.split("-").map(Number);
+  return new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" });
+}
+
+/** Billing (PRD v4): Owner and Manager see spend; only the Owner sets the monthly limit. */
+export function BillingView() {
+  const { role } = useWorkspace();
+  const [month, setMonth] = useState(() => currentMonth());
+  const billing = useBilling(month);
+  const [editing, setEditing] = useState(false);
+  const isCurrent = month === currentMonth();
+  const b = billing.data;
+  const used = b && b.limitMinor ? Math.min(100, Math.round((b.spentMinor / b.limitMinor) * 100)) : null;
+  const maxDaily = b ? Math.max(1, ...b.daily.map((d) => d.costMinor)) : 1;
+
+  return (
+    <div className="mx-auto max-w-4xl space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="space-y-1">
+          <h1 className="font-display text-2xl font-medium tracking-tight md:text-[1.75rem]">Billing</h1>
+          <p className="text-sm text-ink-muted">What WhatsApp messages cost this business. Replies inside a customer&apos;s 24-hour window are free.</p>
+        </div>
+        <div className="flex items-center gap-1">
+          <Button variant="ghost" size="sm" aria-label="Previous month" icon={<ChevronLeft className="size-4" aria-hidden />} onClick={() => setMonth((m) => shiftMonth(m, -1))} />
+          <span className="min-w-36 text-center text-sm font-medium">{monthLabel(month)}</span>
+          <Button variant="ghost" size="sm" aria-label="Next month" disabled={isCurrent} icon={<ChevronRight className="size-4" aria-hidden />} onClick={() => setMonth((m) => shiftMonth(m, 1))} />
+        </div>
+      </div>
+
+      {billing.isPending ? (
+        <Skeleton className="h-64 w-full rounded-card" />
+      ) : billing.isError ? (
+        <ErrorState title="Couldn't load billing" error={billing.error} onRetry={() => void billing.refetch()} />
+      ) : b ? (
+        <>
+          <SectionCard
+            title={isCurrent ? "Spent this month" : "Spent"}
+            action={
+              role === "OWNER" && isCurrent ? (
+                <Button size="sm" icon={<Pencil className="size-4" aria-hidden />} onClick={() => setEditing(true)}>
+                  {b.limitMinor ? "Change limit" : "Set a limit"}
+                </Button>
+              ) : undefined
+            }
+          >
+            <p className="font-display text-3xl font-medium tabular-nums">
+              {formatMoney(b.spentMinor, b.currency)}
+              {b.limitMinor ? <span className="text-base text-ink-muted"> of {formatMoney(b.limitMinor, b.currency)} limit</span> : null}
+            </p>
+            {used !== null ? (
+              <div className="space-y-1">
+                <div className="h-2.5 overflow-hidden rounded-full bg-surface-3" role="progressbar" aria-valuenow={used} aria-valuemin={0} aria-valuemax={100} aria-label="Share of monthly limit used">
+                  <div className={cn("h-full rounded-full", used >= 100 ? "bg-danger" : used >= 80 ? "bg-warning" : "bg-lime")} style={{ width: `${used}%` }} />
+                </div>
+                <p className="text-xs text-ink-muted">
+                  {used}% used.{" "}
+                  {b.limitAction === "BLOCK" ? "Broadcasts and follow-ups stop when the limit is reached; replies to customers keep working." : "You'll be warned when the limit is reached."}
+                </p>
+              </div>
+            ) : (
+              <p className="text-xs text-ink-muted">No monthly limit set.{role !== "OWNER" ? " Only the owner can set one." : ""}</p>
+            )}
+            {used !== null && used >= 80 ? (
+              <p className="flex items-start gap-2 rounded-xl bg-warning-soft px-3 py-2 text-sm">
+                <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+                {used >= 100 ? "The monthly limit has been reached." : "You've used most of this month's limit."}
+              </p>
+            ) : null}
+          </SectionCard>
+
+          <SectionCard title="By type of message">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="text-xs text-ink-muted">
+                  <tr>
+                    <th scope="col" className="py-2 font-medium">
+                      Type
+                    </th>
+                    <th scope="col" className="py-2 text-right font-medium">
+                      Messages
+                    </th>
+                    <th scope="col" className="py-2 text-right font-medium">
+                      Price each
+                    </th>
+                    <th scope="col" className="py-2 text-right font-medium">
+                      Cost
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {b.byCategory.map((row) => {
+                    const price = b.prices.find((p) => p.category === row.category);
+                    return (
+                      <tr key={row.category}>
+                        <th scope="row" className="py-2.5 font-normal">
+                          {CATEGORY_LABEL[row.category]}
+                          {price?.note ? <span className="block text-xs text-ink-subtle">{price.note}</span> : null}
+                        </th>
+                        <td className="py-2.5 text-right tabular-nums">{row.messages.toLocaleString()}</td>
+                        <td className="py-2.5 text-right tabular-nums text-ink-muted">{price ? (price.unitMinor ? formatMoney(price.unitMinor, b.currency) : "Free") : "—"}</td>
+                        <td className="py-2.5 text-right font-medium tabular-nums">{formatMoney(row.costMinor, b.currency)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </SectionCard>
+
+          <SectionCard title="Day by day">
+            {b.daily.length ? (
+              <div className="flex h-40 items-end gap-[3px]" role="img" aria-label={`Daily spend in ${monthLabel(month)}`}>
+                {b.daily.map((d) => (
+                  <div
+                    key={d.date}
+                    title={`${new Date(d.date).toLocaleDateString(undefined, { day: "numeric", month: "short" })}: ${formatMoney(d.costMinor, b.currency)}`}
+                    className="min-w-0 flex-1 rounded-t-[3px] bg-lime/80 hover:bg-lime-strong"
+                    style={{ height: `${Math.max(2, (d.costMinor / maxDaily) * 100)}%` }}
+                  />
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-ink-muted">No spend this month.</p>
+            )}
+          </SectionCard>
+        </>
+      ) : null}
+
+      {editing && b ? <LimitModal current={b.limitMinor} currency={b.currency} onClose={() => setEditing(false)} /> : null}
+    </div>
+  );
+}
+
+function LimitModal({ current, currency, onClose }: { current: number | null; currency: string; onClose: () => void }) {
+  const save = useSetSpendLimit();
+  const [value, setValue] = useState(current ? String(current / 100) : "");
+  const id = useId();
+  const amount = Number(value.replace(/,/g, ""));
+  const valid = value.trim() === "" || (Number.isFinite(amount) && amount > 0);
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (!valid) return;
+    save.mutate(value.trim() === "" ? null : Math.round(amount * 100), { onSuccess: onClose });
+  };
+
+  return (
+    <Modal
+      open
+      title="Monthly spending limit"
+      description="Leave it empty for no limit."
+      onClose={onClose}
+      busy={save.isPending}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={save.isPending}>
+            Cancel
+          </Button>
+          <Button variant="primary" type="submit" form="limit-form" loading={save.isPending} disabled={!valid}>
+            Save limit
+          </Button>
+        </>
+      }
+    >
+      <form id="limit-form" onSubmit={submit} noValidate>
+        <Field id={id} label={`Limit (${currency})`} error={valid ? undefined : "Enter an amount above zero."}>
+          <input id={id} inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} placeholder="e.g. 100000" className={inputClass} />
+        </Field>
+        {save.error ? (
+          <p role="alert" className="mt-3 text-sm text-danger-text">
+            {describeError(save.error)}
+          </p>
+        ) : null}
+      </form>
+    </Modal>
+  );
+}

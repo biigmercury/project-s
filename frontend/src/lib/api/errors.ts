@@ -8,6 +8,7 @@ export type ApiErrorCode =
   | "FORBIDDEN"
   | "NOT_FOUND"
   | "CONFLICT"
+  | "CONVERSATION_LOCKED"
   | "VALIDATION_FAILED"
   | "RATE_LIMITED"
   | "NETWORK_ERROR"
@@ -29,6 +30,7 @@ export class ApiError extends Error {
 
   /** 403 and 404 are both shown as "not found" so we never confirm another tenant's IDs exist. */
   get isNotAccessible(): boolean {
+    if (this.code === "CONVERSATION_LOCKED") return false;
     return this.status === 403 || this.status === 404;
   }
 
@@ -45,6 +47,7 @@ export class ApiError extends Error {
 
 export function codeFor(status: number, backendCode?: string): ApiErrorCode {
   if (backendCode === "invalid_credentials") return "INVALID_CREDENTIALS";
+  if (backendCode?.toLowerCase() === "conversation_locked") return "CONVERSATION_LOCKED";
   if (status === 401) return "UNAUTHENTICATED";
   if (status === 403) return "FORBIDDEN";
   if (status === 404) return "NOT_FOUND";
@@ -77,6 +80,7 @@ export function describeError(error: unknown): string {
     case "VALIDATION_FAILED":
       return error.field?.message ?? error.message;
     case "CONFLICT":
+    case "CONVERSATION_LOCKED":
       return error.message;
     default:
       return "The server had a problem. Please try again.";

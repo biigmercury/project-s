@@ -3,10 +3,11 @@
 import { useEffect, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Building2 } from "lucide-react";
+import { Building2, Lock } from "lucide-react";
 import { API_MODE } from "@/lib/api";
 import { isApiError } from "@/lib/api/errors";
 import { signInHref } from "@/lib/session/auth-redirect";
+import { routePermission } from "@/lib/session/permissions";
 import { cn } from "@/lib/cn";
 import {
   SessionProvider,
@@ -17,11 +18,14 @@ import {
 import { EmptyState, ErrorState } from "@/components/ui/states";
 import { MockDevPanel } from "@/components/dev/mock-dev-panel";
 import { useLiveUpdates } from "@/features/live/use-live-updates";
+import { NotificationBell, NotificationPinger } from "@/components/notifications/notification-bell";
+import { registerServiceWorker } from "@/lib/pwa/push";
 import { AttentionBadge } from "./attention-badge";
 import { FollowUpBadge } from "./follow-up-badge";
 import { BrandMark } from "./brand-mark";
 import { ShellSkeleton } from "./shell-skeleton";
-import { isActivePath, NAV_ITEMS, type NavItem } from "./nav-items";
+import { isActivePath, MOBILE_BAR_SLOTS, NAV_ITEMS, type NavItem } from "./nav-items";
+import { MoreMenu } from "./more-menu";
 import { SignOutButton, UserMenu } from "./user-menu";
 import { WorkspaceSwitcher } from "./workspace-switcher";
 
@@ -79,9 +83,15 @@ export function AppShell({ children }: { children: ReactNode }) {
 function ShellLayout({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const user = useCurrentUser();
-  const { role, can, businessId, businessName } = useWorkspace();
+  const { roleName, can, businessId, businessName } = useWorkspace();
   const items = NAV_ITEMS.filter((item) => !item.permission || can(item.permission));
+  const needed = routePermission(pathname);
+  const blocked = needed !== null && !can(needed);
   useLiveUpdates(businessId);
+  // The service worker shows push pings and opens the chat when one is tapped.
+  useEffect(() => {
+    void registerServiceWorker();
+  }, []);
   // Conversation detail uses the full mobile height for the chat composer.
   const hideBottomNav = pathname.startsWith("/conversations/");
 
@@ -119,7 +129,8 @@ function ShellLayout({ children }: { children: ReactNode }) {
           <div className="min-w-0 flex-1">
             <WorkspaceSwitcher />
           </div>
-          <UserMenu user={user} role={role} businessName={businessName} />
+          <NotificationBell />
+          <UserMenu user={user} roleName={roleName} businessName={businessName} />
         </div>
       </header>
 
@@ -134,7 +145,21 @@ function ShellLayout({ children }: { children: ReactNode }) {
           hideBottomNav ? "pt-3 pb-3 md:pt-4 md:pb-4" : "pt-5 pb-32 md:pt-7 md:pb-10",
         )}
       >
-        {children}
+        {blocked ? (
+          <EmptyState
+            className="mx-auto max-w-lg"
+            icon={Lock}
+            title="You don't have access to this page"
+            description={`Your role here is ${roleName}. Ask the business owner if you need it.`}
+            action={
+              <Link href="/dashboard" className="font-medium text-ink underline underline-offset-4">
+                Back to leads
+              </Link>
+            }
+          />
+        ) : (
+          children
+        )}
       </main>
 
       {/* Mobile: floating glass bar */}
@@ -144,15 +169,21 @@ function ShellLayout({ children }: { children: ReactNode }) {
           className="fixed inset-x-0 bottom-0 z-30 flex justify-center px-3 pb-[max(1rem,env(safe-area-inset-bottom))] md:hidden"
         >
           <ul className="glass flex w-full max-w-sm items-stretch gap-0.5 rounded-full p-1.5">
-            {items.map((item) => (
+            {(items.length > MOBILE_BAR_SLOTS ? items.slice(0, MOBILE_BAR_SLOTS - 1) : items).map((item) => (
               <li key={item.href} className="flex min-w-0 flex-1">
                 <BottomLink item={item} active={isActivePath(pathname, item.href)} />
               </li>
             ))}
+            {items.length > MOBILE_BAR_SLOTS ? (
+              <li className="flex min-w-0 flex-1">
+                <MoreMenu items={items.slice(MOBILE_BAR_SLOTS - 1)} pathname={pathname} />
+              </li>
+            ) : null}
           </ul>
         </nav>
       )}
 
+      <NotificationPinger />
       {API_MODE === "mock" ? <MockDevPanel /> : null}
     </div>
   );

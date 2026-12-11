@@ -6,6 +6,10 @@ serializers). The frontend mirrors it in `src/lib/api/types.ts` (shapes) and
 (`src/lib/api/mock/`) implements the same endpoints with the same rules and
 error messages, so `NEXT_PUBLIC_API_MODE=http` is the only switch needed.
 
+The v2 (PRD v4) endpoints the frontend already calls are written up in
+`backend/API.md` under **v2 additions (proposed)**. Until the backend ships
+them, run with `NEXT_PUBLIC_API_MODE=mock`.
+
 This file only records what the frontend adds on top, and questions for the
 Lead Developer (Borokinni) / PO.
 

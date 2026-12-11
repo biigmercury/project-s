@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft, MessageSquareOff } from "lucide-react";
+import { ArrowLeft, Lock, MessageSquareOff } from "lucide-react";
 import { isApiError } from "@/lib/api/errors";
 import type { TimelineMessage } from "@/lib/api/types";
 import { isOptedOut } from "@/lib/domain/lead-status";
@@ -13,6 +13,7 @@ import { useCurrentUser, useWorkspace } from "@/lib/session/session-context";
 import {
   useCloseConversation,
   useConversation,
+  useHandBack,
   useReopenConversation,
   useResume,
   useRetryMessage,
@@ -27,6 +28,7 @@ import { StatusBadge } from "@/components/leads/status-badge";
 import { ToneLabel } from "@/components/leads/tone-label";
 import { ExportChatButton } from "@/components/conversation/export-chat-button";
 import { LeadDetailsPanel } from "@/components/conversation/lead-details-panel";
+import { LeadScheduled } from "@/components/follow-ups/lead-scheduled";
 import { ReplyComposer } from "@/components/conversation/reply-composer";
 import { TakeoverBar } from "@/components/conversation/takeover-bar";
 import { Timeline } from "@/components/conversation/timeline";
@@ -42,6 +44,19 @@ export function ConversationView() {
   if (detail.isPending) return <ConversationSkeleton />;
 
   if (detail.isError) {
+    if (isApiError(detail.error) && detail.error.code === "CONVERSATION_LOCKED") {
+      // Handling lock: a teammate has this chat; only they (and owner/manager, read-only) can open it.
+      return (
+        <div className="mx-auto max-w-lg pt-10">
+          <EmptyState
+            icon={Lock}
+            title={detail.error.message}
+            description="Only the person handling a chat can open it. It comes back to the queue when they hand it back."
+            action={<BackLink />}
+          />
+        </div>
+      );
+    }
     if (isApiError(detail.error) && detail.error.isNotAccessible) {
       // Same message for "doesn't exist" and "belongs to another workspace" (FR-02).
       return (
@@ -73,13 +88,14 @@ export function ConversationView() {
 function ConversationLoaded({ conversationId }: { conversationId: string }) {
   const router = useRouter();
   const user = useCurrentUser();
-  const { can } = useWorkspace();
+  const { can, role } = useWorkspace();
   const [mobileTab, setMobileTab] = useState<"chat" | "details">("chat");
 
   const detail = useConversation(conversationId);
   const members = useMembers();
   const takeOver = useTakeOver(conversationId);
   const resume = useResume(conversationId);
+  const handBack = useHandBack(conversationId);
   const close = useCloseConversation(conversationId);
   const reopen = useReopenConversation(conversationId);
   const retryMessage = useRetryMessage(conversationId);
@@ -106,7 +122,7 @@ function ConversationLoaded({ conversationId }: { conversationId: string }) {
       : conversation.mode === "AUTO"
         ? "Auto-reply is on. Take over to reply yourself."
         : conversation.mode === "HUMAN"
-          ? `${handlerName} is handling this conversation. Take over to reply.`
+          ? `${handlerName} is handling this conversation. Only they can reply.`
           : "This conversation is waiting for a person. Take over to reply.";
 
   const canRetry = (message: TimelineMessage) =>
@@ -116,9 +132,19 @@ function ConversationLoaded({ conversationId }: { conversationId: string }) {
     message.sender?.id === user.id &&
     canReply;
 
-  const actions = [takeOver, resume, close, reopen] as const;
-  const busy = takeOver.isPending ? "takeover" : resume.isPending ? "resume" : close.isPending ? "close" : reopen.isPending ? "reopen" : null;
-  const lockError = takeOver.error ?? resume.error ?? close.error ?? reopen.error ?? retryMessage.error;
+  const actions = [takeOver, resume, close, reopen, handBack] as const;
+  const busy = takeOver.isPending
+    ? "takeover"
+    : resume.isPending
+      ? "resume"
+      : close.isPending
+        ? "close"
+        : reopen.isPending
+          ? "reopen"
+          : handBack.isPending
+            ? "handback"
+            : null;
+  const lockError = takeOver.error ?? resume.error ?? close.error ?? reopen.error ?? handBack.error ?? retryMessage.error;
   const runAction = (action: (typeof actions)[number]) => {
     actions.forEach((a) => a !== action && a.reset());
     action.mutate();
@@ -207,10 +233,12 @@ function ConversationLoaded({ conversationId }: { conversationId: string }) {
             conversation={conversation}
             currentUserId={user.id}
             canTakeOver={can("conversation:takeover")}
+            canRelease={role === "OWNER"}
             busy={busy}
             error={lockError}
             onTakeOver={() => runAction(takeOver)}
             onResume={() => runAction(resume)}
+            onHandBack={() => runAction(handBack)}
             onClose={() => runAction(close)}
             onReopen={() => runAction(reopen)}
           />
@@ -238,7 +266,7 @@ function ConversationLoaded({ conversationId }: { conversationId: string }) {
           optedOut={isOptedOut(lead.status)}
           onSend={send}
           takeOver={
-            // Taking over from a teammate goes through the confirm step in the bar instead;
+            // Nobody can take a chat from a teammate (handling lock);
             // a closed conversation is reopened from the bar first.
             can("conversation:takeover") && conversation.mode !== "HUMAN" && !isClosed
               ? {
@@ -280,6 +308,7 @@ function ConversationLoaded({ conversationId }: { conversationId: string }) {
               : undefined
           }
         />
+        <LeadScheduled lead={lead} />
       </aside>
     </div>
   );

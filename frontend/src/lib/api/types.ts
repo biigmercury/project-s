@@ -13,7 +13,8 @@ export type ISODateString = string;
 // Enums (string unions match the Prisma enums)
 // ---------------------------------------------------------------------------
 
-export type Role = "OWNER" | "STAFF";
+/** CUSTOM = a role the owner built from a list of actions (see `roleName` and `permissions`). */
+export type Role = "OWNER" | "MANAGER" | "STAFF" | "CUSTOM";
 
 export type LeadStatus = "NEW" | "ENGAGED" | "FOLLOW_UP" | "CONVERTED" | "LOST" | "OPTED_OUT";
 
@@ -42,7 +43,8 @@ export type EventType =
   | "REOPENED"
   | "STATUS_CHANGED"
   | "ASSIGNED"
-  | "OPTED_OUT";
+  | "OPTED_OUT"
+  | "HANDED_BACK";
 
 /** Server-computed; only set while the lead is FOLLOW_UP. Overdue once the due day has passed. */
 export type FollowUpState = "NONE" | "DUE_LATER" | "DUE_TODAY" | "DUE_TOMORROW" | "OVERDUE";
@@ -67,6 +69,12 @@ export interface BusinessMembership {
   name: string;
   slug: string;
   role: Role;
+  /** The role record; built-in roles use their own name as id (e.g. "MANAGER"). */
+  roleId?: string;
+  /** Custom role name, e.g. "HR". Built-in roles may leave it out. */
+  roleName?: string;
+  /** Action keys this member can do. When missing, the built-in defaults for `role` apply. */
+  permissions?: string[];
 }
 
 /** POST /auth/login, GET /auth/me. */
@@ -75,10 +83,26 @@ export interface SessionDTO {
   businesses: BusinessMembership[];
 }
 
+export type MemberStatus = "ACTIVE" | "INVITED";
+
 export interface Member extends UserRef {
   email: string;
   role: Role;
+  roleId?: string;
+  roleName?: string;
+  /** INVITED = the email link hasn't been accepted yet (name may be empty). */
+  status?: MemberStatus;
   joinedAt: ISODateString;
+}
+
+/** GET /roles item. Built-in roles have `builtIn: true` and can't be edited. */
+export interface RoleDTO {
+  id: string;
+  name: string;
+  role: Role;
+  builtIn: boolean;
+  permissions: string[];
+  memberCount: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -105,6 +129,8 @@ export interface Lead {
   notes: string | null;
   /** Replies (courses) the customer asked about, by reply title. */
   interests: string[];
+  /** v2: whether this contact can get broadcasts and follow-ups. Missing on older backends. */
+  optIn?: OptInStatus;
   firstContactAt: ISODateString;
   lastMessageAt: ISODateString | null;
   /**
@@ -291,4 +317,206 @@ export interface UnmatchedMessage {
   receivedAt: ISODateString;
   conversationId: string;
   leadName: string | null;
+}
+
+// ---------------------------------------------------------------------------
+// Notifications (v2: "needs a person" pings to every staff member)
+// ---------------------------------------------------------------------------
+
+export type NotificationType = "NEEDS_PERSON" | "HANDED_BACK" | "BROADCAST_DONE" | "IMPORT_DONE" | "SPEND_LIMIT";
+
+/** GET /notifications item. */
+export interface AppNotification {
+  id: string;
+  type: NotificationType;
+  conversationId: string | null;
+  /** Ready to show, e.g. "Ifeoma Nwosu needs a person: asked about payment". */
+  text: string;
+  createdAt: ISODateString;
+  readAt: ISODateString | null;
+}
+
+/** GET/PATCH /notifications/settings (per user, per business). */
+export interface NotificationSettings {
+  needsPerson: boolean;
+  handedBack: boolean;
+  broadcastDone: boolean;
+  /** Play a sound for in-app pings while the app is open. */
+  sound: boolean;
+}
+
+// ---------------------------------------------------------------------------
+// Contacts, lists and opt-in (v2)
+// ---------------------------------------------------------------------------
+
+/** OPTED_IN = they messaged first or ticked a form; UNKNOWN = imported without proof; OPTED_OUT = sent STOP. */
+export type OptInStatus = "OPTED_IN" | "UNKNOWN" | "OPTED_OUT";
+
+export interface ContactList {
+  id: string;
+  name: string;
+  contactCount: number;
+  optedInCount: number;
+  createdAt: ISODateString;
+}
+
+/** GET /contacts item: a lead seen from the contacts side. */
+export interface Contact {
+  id: string;
+  name: string | null;
+  phone: string;
+  optIn: OptInStatus;
+  optInSource: string | null;
+  listIds: string[];
+  /** The lead's conversation, when one exists. */
+  conversationId: string | null;
+  createdAt: ISODateString;
+}
+
+export type ImportFileType = "CSV" | "EXCEL" | "VCARD";
+
+/** POST /contacts/import/preview: nothing is saved yet. */
+export interface ImportPreview {
+  importId: string;
+  fileName: string;
+  fileType: ImportFileType;
+  total: number;
+  new: number;
+  duplicates: number;
+  invalid: number;
+  /** First rows as they'll be saved, for the preview table. */
+  sample: { name: string | null; phone: string; status: "NEW" | "DUPLICATE" | "INVALID"; reason?: string }[];
+}
+
+export interface ImportResult {
+  added: number;
+  updated: number;
+  skipped: number;
+  listId: string | null;
+}
+
+// ---------------------------------------------------------------------------
+// Chat sync and sorting (v2)
+// ---------------------------------------------------------------------------
+
+export type SortMode = "MANUAL" | "AUTOMATIC";
+export type SyncStatus = "NOT_STARTED" | "SYNCING" | "SORTING" | "DONE" | "FAILED";
+
+/** GET /sync */
+export interface ChatSync {
+  status: SyncStatus;
+  sortMode: SortMode | null;
+  /** The owner agreed to recent chats being read for sorting. */
+  consentAt: ISODateString | null;
+  chatsFound: number;
+  chatsSorted: number;
+  /** Low-confidence chats waiting for a person to pick a status. */
+  needsReview: number;
+  startedAt: ISODateString | null;
+  finishedAt: ISODateString | null;
+}
+
+/** GET /sync/review item. */
+export interface ReviewItem {
+  leadId: string;
+  conversationId: string;
+  name: string | null;
+  phone: string;
+  /** The model's best guess and how sure it is (0–1). */
+  suggestedStatus: LeadStatus;
+  confidence: number;
+  lastMessage: string;
+}
+
+// ---------------------------------------------------------------------------
+// Scheduled follow-ups (v2)
+// ---------------------------------------------------------------------------
+
+export type ScheduledState = "SCHEDULED" | "SENT" | "CANCELLED" | "FAILED";
+export type CancelReason = "REPLIED" | "OPTED_OUT" | "CONVERTED" | "LOST" | "BY_USER" | "CAP_REACHED" | "IGNORED";
+
+export interface ScheduledMessage {
+  id: string;
+  leadId: string;
+  conversationId: string | null;
+  leadName: string | null;
+  text: string;
+  sendAt: ISODateString;
+  state: ScheduledState;
+  cancelReason: CancelReason | null;
+  createdBy: UserRef | null;
+  createdAt: ISODateString;
+}
+
+// ---------------------------------------------------------------------------
+// Broadcasts (v2, Owner + Manager)
+// ---------------------------------------------------------------------------
+
+export type BroadcastState = "DRAFT" | "SENDING" | "PAUSED" | "DONE" | "FAILED";
+
+/** POST /broadcasts/estimate: who gets it and what it costs, before sending. */
+export interface BroadcastEstimate {
+  recipients: number;
+  skippedOptedOut: number;
+  skippedNoOptIn: number;
+  /** Total in the business's currency, minor units (kobo). */
+  costMinor: number;
+  currency: string;
+  /** Minutes to send at the safe pace. */
+  durationMinutes: number;
+  /** Spend left this month after this broadcast; null = no limit set. */
+  remainingAfterMinor: number | null;
+}
+
+export interface Broadcast {
+  id: string;
+  name: string;
+  text: string;
+  templateName: string | null;
+  listId: string | null;
+  listName: string | null;
+  state: BroadcastState;
+  /** null = send now. */
+  scheduledAt: ISODateString | null;
+  startedAt: ISODateString | null;
+  finishedAt: ISODateString | null;
+  counts: { total: number; sent: number; delivered: number; read: number; replied: number; failed: number };
+  costMinor: number;
+  currency: string;
+  createdBy: UserRef | null;
+  createdAt: ISODateString;
+}
+
+// ---------------------------------------------------------------------------
+// Billing (v2, Owner + Manager)
+// ---------------------------------------------------------------------------
+
+export type CostCategory = "AUTO_REPLY" | "STAFF_REPLY" | "FOLLOW_UP" | "BROADCAST" | "TEMPLATE";
+
+/** GET /billing?month=YYYY-MM */
+export interface BillingSummary {
+  month: string;
+  currency: string;
+  spentMinor: number;
+  /** Owner-set monthly limit; null = none. */
+  limitMinor: number | null;
+  /** What reaching the limit does (to confirm with the founder). */
+  limitAction: "WARN" | "BLOCK";
+  byCategory: { category: CostCategory; messages: number; costMinor: number }[];
+  /** Price per message by category, as charged. */
+  prices: { category: CostCategory; unitMinor: number; note: string }[];
+  daily: { date: string; costMinor: number }[];
+}
+
+// ---------------------------------------------------------------------------
+// WhatsApp numbers (v2: more than one per business)
+// ---------------------------------------------------------------------------
+
+export interface WhatsAppNumber {
+  id: string;
+  label: string;
+  phone: string | null;
+  status: ConnectionStatus;
+  provider: "BAILEYS" | "CLOUD_API";
+  connectedAt: ISODateString | null;
 }

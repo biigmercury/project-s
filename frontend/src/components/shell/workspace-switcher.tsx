@@ -1,62 +1,68 @@
 "use client";
 
-import { useId } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Building2, ChevronDown } from "lucide-react";
+import { Building2, ChevronDown, Plus } from "lucide-react";
+import { describeError, isApiError } from "@/lib/api/errors";
 import { useWorkspace } from "@/lib/session/session-context";
-import { ROLE_LABEL } from "@/lib/session/permissions";
+import { useCreateBusiness } from "@/features/auth/use-auth";
+import { Button } from "@/components/ui/button";
+import { Field, inputClass } from "@/components/ui/field";
+import { Modal } from "@/components/ui/modal";
+
+const ADD = "__add__";
 
 /**
- * Lists only workspaces the user is a member of (FR-02). Switching drops the
- * previous tenant's cached data and returns to the dashboard, so a conversation
- * from the old workspace is never left on screen.
+ * Lists only workspaces the user is a member of (FR-02), plus "Add a business"
+ * (PRD v4 Add account). Switching drops the previous tenant's cached data and
+ * returns to the dashboard, so a conversation from the old workspace is never left on screen.
  */
 export function WorkspaceSwitcher() {
-  const { businessId, businessName, role, memberships, setActiveBusiness } = useWorkspace();
+  const { businessId, roleName, memberships, setActiveBusiness } = useWorkspace();
   const router = useRouter();
   const id = useId();
-
-  if (memberships.length <= 1) {
-    return (
-      <div className="flex min-w-0 items-center gap-2">
-        <Building2 className="size-4 shrink-0 text-ink-subtle" aria-hidden />
-        <span className="truncate font-medium">{businessName}</span>
-        <RoleChip role={ROLE_LABEL[role]} />
-      </div>
-    );
-  }
+  const [adding, setAdding] = useState(false);
 
   return (
     <div className="flex min-w-0 items-center gap-2">
       <label htmlFor={id} className="sr-only">
-        Workspace
+        Business
       </label>
       <div className="relative min-w-0">
-        <Building2
-          className="pointer-events-none absolute top-1/2 left-3 z-10 size-4 -translate-y-1/2 text-ink-muted"
-          aria-hidden
-        />
+        <Building2 className="pointer-events-none absolute top-1/2 left-3 z-10 size-4 -translate-y-1/2 text-ink-muted" aria-hidden />
         <select
           id={id}
           value={businessId}
           onChange={(event) => {
+            if (event.target.value === ADD) {
+              setAdding(true);
+              return;
+            }
             setActiveBusiness(event.target.value);
             router.push("/dashboard");
           }}
-          className="glass h-10 w-full max-w-[60vw] min-w-0 cursor-pointer appearance-none truncate rounded-full pr-9 pl-9 text-sm font-medium text-ink sm:max-w-xs"
+          className="glass h-10 w-full max-w-[52vw] min-w-0 cursor-pointer appearance-none truncate rounded-full pr-9 pl-9 text-sm font-medium text-ink sm:max-w-xs"
         >
           {memberships.map((m) => (
             <option key={m.id} value={m.id}>
               {m.name}
             </option>
           ))}
+          <option value={ADD}>+ Add a business</option>
         </select>
-        <ChevronDown
-          className="pointer-events-none absolute top-1/2 right-3 z-10 size-4 -translate-y-1/2 text-ink-muted"
-          aria-hidden
-        />
+        <ChevronDown className="pointer-events-none absolute top-1/2 right-3 z-10 size-4 -translate-y-1/2 text-ink-muted" aria-hidden />
       </div>
-      <RoleChip role={ROLE_LABEL[role]} />
+      <RoleChip role={roleName} />
+      {adding ? (
+        <AddBusinessModal
+          onClose={() => setAdding(false)}
+          onCreated={(newId) => {
+            setAdding(false);
+            setActiveBusiness(newId);
+            router.push("/onboarding");
+          }}
+        />
+      ) : null}
     </div>
   );
 }
@@ -67,5 +73,47 @@ function RoleChip({ role }: { role: string }) {
       <span className="sr-only">Your role: </span>
       {role}
     </span>
+  );
+}
+
+function AddBusinessModal({ onClose, onCreated }: { onClose: () => void; onCreated: (id: string) => void }) {
+  const create = useCreateBusiness();
+  const [name, setName] = useState("");
+  const id = useId();
+  const fieldError = isApiError(create.error) ? create.error.field?.message : undefined;
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (!name.trim()) return;
+    create.mutate(name.trim(), { onSuccess: (m) => onCreated(m.id) });
+  };
+  return (
+    <Modal
+      open
+      title="Add a business"
+      description="A separate business with its own WhatsApp number, leads and team. You'll be its owner."
+      onClose={onClose}
+      busy={create.isPending}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={create.isPending}>
+            Cancel
+          </Button>
+          <Button variant="primary" type="submit" form="add-business" loading={create.isPending} disabled={!name.trim()} icon={<Plus className="size-4" aria-hidden />}>
+            Add business
+          </Button>
+        </>
+      }
+    >
+      <form id="add-business" onSubmit={submit} noValidate>
+        <Field id={id} label="Business name" error={fieldError}>
+          <input id={id} value={name} maxLength={80} onChange={(e) => setName(e.target.value)} className={inputClass} />
+        </Field>
+        {create.error && !fieldError ? (
+          <p role="alert" className="mt-3 text-sm text-danger-text">
+            {describeError(create.error)}
+          </p>
+        ) : null}
+      </form>
+    </Modal>
   );
 }

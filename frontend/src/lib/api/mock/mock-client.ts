@@ -20,6 +20,8 @@ import type {
   UserRef,
 } from "../types";
 import { buildMenuText, decide, normalize, type LibraryReply } from "@/lib/domain/matcher";
+import { permissionsOf, ROLE_LABEL, type Permission } from "@/lib/session/permissions";
+import { cancelScheduledFor, createV2Methods, notifyStaff, setOptIn } from "./mock-v2";
 import {
   buildSeed,
   USERS,
@@ -27,6 +29,7 @@ import {
   type LeadRow,
   type MessageRow,
   type MockDb,
+  type MembershipRow,
   type MockUser,
 } from "./seed";
 
@@ -111,15 +114,33 @@ function me(): MockUser {
   return user;
 }
 
+function roleRowOf(m: MembershipRow) {
+  return m.role === "CUSTOM" ? db.roles.find((r) => r.id === m.roleId && r.businessId === m.businessId) : undefined;
+}
+
+/** What /auth/me says about one membership: role name and the actions it allows. */
+function membershipInfo(m: MembershipRow): { roleId: string; roleName: string; permissions: string[] } {
+  const custom = roleRowOf(m);
+  const permissions = [...permissionsOf({ role: m.role, permissions: custom?.permissions })];
+  return { roleId: custom?.id ?? m.role, roleName: custom?.name ?? ROLE_LABEL[m.role], permissions };
+}
+
+interface Access {
+  user: MockUser;
+  role: Role;
+  can: (permission: Permission) => boolean;
+}
+
 /** Same response for "not a member" and "no such business" (backend requireMember). */
-function requireMember(businessId: string, role?: Role): { user: MockUser; role: Role } {
+function requireMember(businessId: string, permission?: Permission): Access {
   const user = me();
-  const membership = db.memberships.find((m) => m.userId === user.id && m.businessId === businessId);
+  const membership = db.memberships.find((m) => m.userId === user.id && m.businessId === businessId && !m.invited);
   if (!membership) throw notFound("Business not found");
-  if (role === "OWNER" && membership.role !== "OWNER") {
-    throw new ApiError(403, "FORBIDDEN", "Only the business owner can do this");
+  const allowed = new Set(membershipInfo(membership).permissions);
+  if (permission && !allowed.has(permission as Permission)) {
+    throw new ApiError(403, "FORBIDDEN", "Your role doesn't allow this. Ask the business owner.");
   }
-  return { user, role: membership.role };
+  return { user, role: membership.role, can: (p) => allowed.has(p) };
 }
 
 function userRef(id: string | null): UserRef | null {
@@ -133,11 +154,11 @@ function session(userId: string): SessionDTO {
   return {
     user: { id: user.id, name: user.name, email: user.email },
     businesses: db.memberships
-      .filter((m) => m.userId === userId)
+      .filter((m) => m.userId === userId && !m.invited)
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
       .map((m) => {
         const b = db.businesses.find((x) => x.id === m.businessId)!;
-        return { id: b.id, name: b.name, slug: b.slug, role: m.role };
+        return { id: b.id, name: b.name, slug: b.slug, role: m.role, ...membershipInfo(m) };
       }),
   };
 }
@@ -173,6 +194,7 @@ function serializeLead(l: LeadRow): Lead {
     firstContactAt: l.firstContactAt,
     lastMessageAt: l.lastMessageAt,
     avatarUrl: l.avatarUrl,
+    optIn: db.optIns.find((o) => o.leadId === l.id)?.status ?? "UNKNOWN",
   };
 }
 
@@ -227,6 +249,19 @@ function findLead(businessId: string, leadId: string): LeadRow {
   const l = db.leads.find((x) => x.id === leadId && x.businessId === businessId);
   if (!l) throw notFound("Lead not found");
   return l;
+}
+
+/** Handling lock: while someone handles a chat, only roles that may view locked chats can open it. */
+function assertCanOpen(c: ConversationRow, userId: string, can: (p: Permission) => boolean) {
+  if (c.mode !== "HUMAN" || !c.takenOverById || c.takenOverById === userId) return;
+  if (can("conversation:view-locked")) return;
+  const name = userRef(c.takenOverById)?.name ?? "A teammate";
+  throw new ApiError(403, "CONVERSATION_LOCKED", `${name} is handling this chat`);
+}
+
+function assertHandlerOrOwner(c: ConversationRow, userId: string, role: Role) {
+  if (!c.takenOverById || c.takenOverById === userId || role === "OWNER") return;
+  throw conflict(`Only ${userRef(c.takenOverById)?.name ?? "the person handling it"} can do this while they're handling the chat`);
 }
 
 function addEvent(conversationId: string, type: EventType, actorId: string | null, detail: string | null = null) {
@@ -325,11 +360,41 @@ function fakeQr(): string {
   return `data:image/svg+xml;base64,${typeof btoa === "function" ? btoa(svg) : ""}`;
 }
 
+function serializeMember(m: MembershipRow): Member {
+  const u = db.users.find((x) => x.id === m.userId)!;
+  const { roleId, roleName } = membershipInfo(m);
+  return { id: u.id, name: u.name, email: u.email, role: m.role, roleId, roleName, status: m.invited ? "INVITED" : "ACTIVE", joinedAt: m.createdAt };
+}
+
+const v2 = createV2Methods({
+  db: () => db,
+  respond,
+  me,
+  requireMember,
+  session,
+  setSignedInUser,
+  userRef,
+  serializeMember,
+  findConversation,
+  findLead,
+  leadOf,
+  addEvent,
+  touch,
+  settle,
+  nowIso,
+  newId,
+  badRequest,
+  conflict,
+  notFound,
+  passwordRule: PASSWORD_RULE,
+});
+
 // ---------------------------------------------------------------------------
 // The client
 // ---------------------------------------------------------------------------
 
 export const mockClient: ApiClient = {
+  ...v2,
   // Auth ---------------------------------------------------------------------
   login: ({ email, password }) =>
     respond(() => {
@@ -449,8 +514,9 @@ export const mockClient: ApiClient = {
 
   getConversation: (businessId, conversationId) =>
     respond(() => {
-      requireMember(businessId);
+      const { user, can } = requireMember(businessId);
       const c = findConversation(businessId, conversationId);
+      assertCanOpen(c, user.id, can);
       const timeline: TimelineItem[] = [
         ...db.messages.filter((m) => m.conversationId === c.id).map(serializeMessage),
         ...db.events
@@ -462,9 +528,12 @@ export const mockClient: ApiClient = {
 
   takeOver: (businessId, conversationId) =>
     respond(() => {
-      const { user } = requireMember(businessId);
+      const { user } = requireMember(businessId, "conversation:takeover");
       const c = findConversation(businessId, conversationId);
       if (c.mode === "HUMAN" && c.takenOverById === user.id) return serializeConversation(c);
+      if (c.mode === "HUMAN" && c.takenOverById) {
+        throw conflict(`${userRef(c.takenOverById)?.name ?? "A teammate"} is already handling this chat`);
+      }
       c.mode = "HUMAN";
       c.takenOverById = user.id;
       c.modeChangedAt = nowIso();
@@ -474,9 +543,10 @@ export const mockClient: ApiClient = {
 
   resume: (businessId, conversationId) =>
     respond(() => {
-      const { user } = requireMember(businessId);
+      const { user, role } = requireMember(businessId);
       const c = findConversation(businessId, conversationId);
       if (c.mode === "AUTO") return serializeConversation(c);
+      assertHandlerOrOwner(c, user.id, role);
       c.mode = "AUTO";
       c.takenOverById = null;
       c.handoffReason = null;
@@ -485,10 +555,26 @@ export const mockClient: ApiClient = {
       return serializeConversation(c);
     }),
 
+  handBack: (businessId, conversationId) =>
+    respond(() => {
+      const { user, role } = requireMember(businessId);
+      const c = findConversation(businessId, conversationId);
+      if (c.mode !== "HUMAN") throw conflict("Nobody is handling this chat");
+      assertHandlerOrOwner(c, user.id, role);
+      c.mode = "NEEDS_PERSON";
+      c.takenOverById = null;
+      c.modeChangedAt = nowIso();
+      c.handoffReason = c.handoffReason ?? "Handed back by a teammate";
+      addEvent(c.id, "HANDED_BACK", user.id);
+      notifyStaff(db, businessId, c, "HANDED_BACK", user.id);
+      return serializeConversation(c);
+    }),
+
   closeConversation: (businessId, conversationId) =>
     respond(() => {
-      const { user } = requireMember(businessId);
+      const { user, role } = requireMember(businessId);
       const c = findConversation(businessId, conversationId);
+      if (c.mode === "HUMAN") assertHandlerOrOwner(c, user.id, role);
       if (!c.closedAt) addEvent(c.id, "CLOSED", user.id);
       c.closedAt = c.closedAt ?? nowIso();
       c.mode = "AUTO";
@@ -514,6 +600,9 @@ export const mockClient: ApiClient = {
       if (body.length > 4000) throw badRequest("text: Messages can be at most 4000 characters");
       const c = findConversation(businessId, conversationId);
       if (c.mode !== "HUMAN") throw conflict("Take over the conversation before replying");
+      if (c.takenOverById !== user.id) {
+        throw conflict(`Only ${userRef(c.takenOverById)?.name ?? "the person handling it"} can reply while they're handling this chat`);
+      }
       const lead = leadOf(c);
       if (lead.status === "OPTED_OUT") throw conflict("This customer has opted out of messages");
       const message: MessageRow = {
@@ -586,6 +675,10 @@ export const mockClient: ApiClient = {
         lead.statusSetByAutomation = false;
         // Leaving Follow-up clears the due date.
         if (input.status !== "FOLLOW_UP" && input.followUpDueAt === undefined) lead.followUpDueAt = null;
+        if (lead.status === "CONVERTED" || lead.status === "LOST" || lead.status === "OPTED_OUT") {
+          cancelScheduledFor(db, lead.id, lead.status === "OPTED_OUT" ? "OPTED_OUT" : lead.status);
+        }
+        if (lead.status === "OPTED_OUT") setOptIn(db, lead.id, "OPTED_OUT", "Marked by the team");
       }
 
       const c = db.conversations.find((x) => x.leadId === lead.id);
@@ -600,7 +693,7 @@ export const mockClient: ApiClient = {
 
   deleteLead: (businessId, leadId) =>
     respond(() => {
-      requireMember(businessId, "OWNER");
+      requireMember(businessId, "lead:delete");
       const lead = findLead(businessId, leadId);
       const conversationIds = db.conversations.filter((c) => c.leadId === lead.id).map((c) => c.id);
       db.leads = db.leads.filter((l) => l.id !== lead.id);
@@ -680,10 +773,7 @@ export const mockClient: ApiClient = {
       const items: Member[] = db.memberships
         .filter((m) => m.businessId === businessId)
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-        .map((m) => {
-          const u = db.users.find((x) => x.id === m.userId)!;
-          return { id: u.id, name: u.name, email: u.email, role: m.role, joinedAt: m.createdAt };
-        });
+        .map((m) => serializeMember(m));
       return { items };
     }),
 
@@ -700,7 +790,7 @@ export const mockClient: ApiClient = {
 
   createReply: (businessId, input) =>
     respond(() => {
-      requireMember(businessId, "OWNER");
+      requireMember(businessId, "replies:edit");
       const valid = validateReply(input, false);
       assertKeywordsFree(businessId, valid.keywords!);
       const maxOrder = Math.max(0, ...db.replies.filter((r) => r.businessId === businessId).map((r) => r.menuOrder));
@@ -722,7 +812,7 @@ export const mockClient: ApiClient = {
 
   updateReply: (businessId, replyId, input) =>
     respond(() => {
-      requireMember(businessId, "OWNER");
+      requireMember(businessId, "replies:edit");
       const row = db.replies.find((r) => r.id === replyId && r.businessId === businessId);
       if (!row) throw notFound("Reply not found");
       const valid = validateReply(input, true);
@@ -733,7 +823,7 @@ export const mockClient: ApiClient = {
 
   deleteReply: (businessId, replyId) =>
     respond(() => {
-      requireMember(businessId, "OWNER");
+      requireMember(businessId, "replies:edit");
       const row = db.replies.find((r) => r.id === replyId && r.businessId === businessId);
       if (!row) throw notFound("Reply not found");
       db.replies = db.replies.filter((r) => r.id !== row.id);
@@ -741,7 +831,7 @@ export const mockClient: ApiClient = {
 
   setReplyOrder: (businessId, order) =>
     respond(() => {
-      requireMember(businessId, "OWNER");
+      requireMember(businessId, "replies:edit");
       const owned = db.replies.filter((r) => r.businessId === businessId && order.includes(r.id));
       if (owned.length !== new Set(order).size) throw badRequest("order: contains replies that don't belong to this business");
       order.forEach((id, i) => {
@@ -776,7 +866,7 @@ export const mockClient: ApiClient = {
 
   updateSettings: (businessId, input: UpdateSettingsInput) =>
     respond(() => {
-      requireMember(businessId, "OWNER");
+      requireMember(businessId, "settings:edit");
       const text = (key: keyof BusinessSettings, value: unknown) => {
         if (value !== undefined && (typeof value !== "string" || !value.trim() || value.length > 1000)) {
           throw badRequest(`${key}: Write a message (1000 characters max)`);
@@ -815,7 +905,7 @@ export const mockClient: ApiClient = {
 
   whatsAppAction: (businessId, action) =>
     respond(() => {
-      requireMember(businessId, "OWNER");
+      requireMember(businessId, "connection:manage");
       const c = db.connections.find((x) => x.businessId === businessId)!;
       if (action === "disconnect") {
         Object.assign(c, { status: "DISCONNECTED", connectedAt: null, lastError: null });
@@ -900,6 +990,11 @@ export const mockClient: ApiClient = {
 // ---------------------------------------------------------------------------
 
 export const mockControls = {
+  /** The reset link a real email would carry (mock mode shows it on screen). */
+  resetTokenFor(email: string): string | null {
+    const row = db.resetTokens.filter((t) => t.email.toLowerCase() === email.toLowerCase()).at(-1);
+    return row?.token ?? null;
+  },
   users: () => db.users.map((u) => ({ id: u.id, name: u.name, email: u.email })),
   getCurrentUserId: () => signedInUserId(),
   setCurrentUser(userId: string | null) {
@@ -947,6 +1042,8 @@ export const mockControls = {
     db.messages.push(inbound);
     touch(c);
     const lead = leadOf(c);
+    // A reply cancels any scheduled follow-up (PRD: auto-cancel on reply).
+    cancelScheduledFor(db, lead.id, "REPLIED");
     const settings = settingsFor(businessId);
     if (lead.status === "OPTED_OUT" || c.mode !== "AUTO" || !settings.autoReplyEnabled) return;
 
@@ -974,12 +1071,15 @@ export const mockControls = {
         lead.statusSetById = null;
         lead.statusSetAt = nowIso();
         addEvent(c.id, "OPTED_OUT", null, `Sent "${decision.keyword}"`);
+        setOptIn(db, lead.id, "OPTED_OUT", `Sent "${decision.keyword}"`);
+        cancelScheduledFor(db, lead.id, "OPTED_OUT");
       } else if (decision.type === "handoff") {
         sendAuto(settings.handoffMessage);
         c.mode = "NEEDS_PERSON";
         c.handoffReason = decision.reason;
         c.modeChangedAt = nowIso();
         addEvent(c.id, "HANDOFF_REQUESTED", null, decision.reason);
+        notifyStaff(db, businessId, c, "NEEDS_PERSON", null);
         log("HANDOFF", null, !decision.keyword);
       } else if (decision.type === "replies") {
         for (const match of decision.matches) {

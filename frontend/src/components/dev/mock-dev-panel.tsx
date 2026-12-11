@@ -87,7 +87,9 @@ export function MockDevPanel() {
               className={inputClass}
             >
               <option value="usr_amara">Amara Okafor (Owner: Skillboost · Staff: test business)</option>
+              <option value="usr_ngozi">Ngozi Adeyemi (Manager: Skillboost)</option>
               <option value="usr_tunde">Tunde Bello (Staff: Skillboost)</option>
+              <option value="usr_bisi">Bisi Lawal (Custom role HR: Skillboost)</option>
               <option value="usr_chidi">Chidi Eze (Owner: Isolation Test Business)</option>
             </select>
           </div>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef, type ReactNode } from "react";
-import { Archive, ArchiveRestore, BellOff, Hand, Play, Siren, Tag, UserRound } from "lucide-react";
+import { Archive, ArchiveRestore, BellOff, Hand, Play, Siren, Tag, Undo2, UserRound } from "lucide-react";
 import type { TimelineEvent, TimelineItem, TimelineMessage } from "@/lib/api/types";
 import type { OutboxItem } from "@/features/conversations/use-conversation";
 import { LEAD_STATUS_SHORT_LABEL, isLeadStatus } from "@/lib/domain/lead-status";
@@ -172,6 +172,11 @@ function EventRow({ event, currentUserId }: { event: TimelineEvent; currentUserI
     case "OPTED_OUT":
       icon = <BellOff className="size-3.5" aria-hidden />;
       text = `Customer opted out${event.detail ? ` · ${event.detail}` : ""}. No more automated replies`;
+      tone = "bg-warning-soft text-warning";
+      break;
+    case "HANDED_BACK":
+      icon = <Undo2 className="size-3.5" aria-hidden />;
+      text = `${actor ?? "Someone"} handed the chat back · it needs a person`;
       tone = "bg-warning-soft text-warning";
       break;
   }
