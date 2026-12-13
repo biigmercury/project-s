@@ -10,7 +10,7 @@ import { MoreSheet } from "./more-menu";
 
 /** Bar geometry (px). The active icon floats in a notch cut into the top edge. */
 const H = 68; // bar height
-const R = 30; // bar corner radius (rounded ends, like a pill)
+const R = 28; // bar corner radius (rounded ends, like a pill)
 const CIRCLE = 50; // active circle diameter
 const CIRCLE_Y = -2; // circle centre: raised so about half sits above the bar (elevated)
 const NOTCH_R = CIRCLE / 2 + 7; // half the notch's width at the circle
@@ -19,16 +19,14 @@ const SHOULDER = 24; // wide, soft curve from the flat top into the notch
 const MIN_SHOULDER = 10; // never sharper than this, even next to a rounded end
 const LABEL_Y = 42; // active name, under the circle
 
+/** Side padding inside the bar, so the end icons aren't jammed against the rounded ends. */
+const PAD = 12;
 /**
- * Inner side padding so the first and last tabs sit far enough from the rounded
- * ends for a full notch (otherwise the notch runs into the corner). Also gives
- * the bar the flat glass ends of the design.
+ * The active tab's slot is wide enough to hold the whole notch, so even at
+ * either end the notch clears the rounded corner; the other icons share the
+ * rest of the bar evenly, which spreads them out towards the ends.
  */
-function sidePadding(w: number, n: number): number {
-  if (n < 2) return 12;
-  const need = R + NOTCH_R + MIN_SHOULDER; // first tab's centre must be at least here
-  return Math.max(12, (need - w / (2 * n)) / (1 - 1 / n));
-}
+const ACTIVE_SLOT = 2 * (NOTCH_R + MIN_SHOULDER) + 2 * (R - PAD);
 
 /** The glass outline with a notch centred on `cx`, as an SVG path for a `w`-wide bar. */
 function barPath(w: number, cx: number | null): string {
@@ -129,9 +127,11 @@ export function GlassTabBar({ items, overflow, pathname }: { items: NavItem[]; o
   const home = slots.findIndex((s) => s.key === "/dashboard");
   if (home >= 0) slots.splice(Math.floor((slots.length - 1) / 2), 0, ...slots.splice(home, 1));
   const activeIndex = slots.findIndex((s) => s.active);
-  const pad = width ? sidePadding(width, slots.length) : 12;
-  const slotW = (width - pad * 2) / Math.max(slots.length, 1);
-  const target = width && activeIndex >= 0 ? pad + (activeIndex + 0.5) * slotW : null;
+  const inner = Math.max(width - PAD * 2, 0);
+  const activeW = activeIndex >= 0 ? Math.min(ACTIVE_SLOT, inner / 2) : 0;
+  const otherW = (inner - activeW) / Math.max(slots.length - (activeIndex >= 0 ? 1 : 0), 1);
+  const slotWidth = (i: number) => (i === activeIndex ? activeW : otherW);
+  const target = width && activeIndex >= 0 ? PAD + activeIndex * otherW + activeW / 2 : null;
   const cx = useGlide(target);
   const active = activeIndex >= 0 ? slots[activeIndex] : null;
   const path = width ? barPath(width, cx) : "";
@@ -210,8 +210,8 @@ export function GlassTabBar({ items, overflow, pathname }: { items: NavItem[]; o
         ) : null}
 
         {/* Tap targets: one per slot, full height. */}
-        <ul className="relative flex h-full" style={{ paddingInline: pad }}>
-          {slots.map((slot) => {
+        <ul className="relative flex h-full" style={{ paddingInline: PAD }}>
+          {slots.map((slot, i) => {
             const Icon = slot.icon;
             const inner = (
               <span className={cn("relative transition-opacity duration-200", slot.active && "opacity-0")}>
@@ -221,7 +221,11 @@ export function GlassTabBar({ items, overflow, pathname }: { items: NavItem[]; o
             );
             const cls = "flex h-full w-full items-center justify-center text-ink-muted transition-colors hover:text-ink";
             return (
-              <li key={slot.key} className="flex-1">
+              <li
+                key={slot.key}
+                className="shrink-0 transition-[width] duration-[380ms] ease-out motion-reduce:transition-none"
+                style={{ width: width ? slotWidth(i) : `${100 / slots.length}%` }}
+              >
                 {slot.item ? (
                   <Link href={slot.item.href} aria-label={slot.label} aria-current={slot.active ? "page" : undefined} className={cls}>
                     {inner}
