@@ -162,7 +162,7 @@ function ShellLayout({ children }: { children: ReactNode }) {
       {hideBottomNav ? null : (
         <nav
           aria-label="Main"
-          className="fixed inset-x-0 bottom-0 z-30 flex justify-center px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:hidden"
+          className="fixed inset-x-0 bottom-0 z-30 flex justify-center px-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:hidden"
         >
           <GlassTabBar
             items={items.length > MOBILE_BAR_SLOTS ? items.slice(0, MOBILE_BAR_SLOTS - 1) : items}

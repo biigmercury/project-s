@@ -10,13 +10,25 @@ import { MoreSheet } from "./more-menu";
 
 /** Bar geometry (px). The active icon floats in a notch cut into the top edge. */
 const H = 68; // bar height
-const R = 26; // bar corner radius
-const CIRCLE = 52; // active circle diameter
-const CIRCLE_Y = 8; // circle centre, measured from the bar's top edge
-const NOTCH_R = CIRCLE / 2 + 8; // half the notch width at its widest
-const NOTCH_D = 40; // notch depth
-const SHOULDER = 14; // curve that rounds the notch into the flat top
-const LABEL_Y = 46; // active name, under the circle
+const R = 30; // bar corner radius (rounded ends, like a pill)
+const CIRCLE = 50; // active circle diameter
+const CIRCLE_Y = -2; // circle centre: raised so about half sits above the bar (elevated)
+const NOTCH_R = CIRCLE / 2 + 7; // half the notch's width at the circle
+const NOTCH_D = 34; // notch depth
+const SHOULDER = 24; // wide, soft curve from the flat top into the notch
+const MIN_SHOULDER = 10; // never sharper than this, even next to a rounded end
+const LABEL_Y = 42; // active name, under the circle
+
+/**
+ * Inner side padding so the first and last tabs sit far enough from the rounded
+ * ends for a full notch (otherwise the notch runs into the corner). Also gives
+ * the bar the flat glass ends of the design.
+ */
+function sidePadding(w: number, n: number): number {
+  if (n < 2) return 12;
+  const need = R + NOTCH_R + MIN_SHOULDER; // first tab's centre must be at least here
+  return Math.max(12, (need - w / (2 * n)) / (1 - 1 / n));
+}
 
 /** The glass outline with a notch centred on `cx`, as an SVG path for a `w`-wide bar. */
 function barPath(w: number, cx: number | null): string {
@@ -24,12 +36,15 @@ function barPath(w: number, cx: number | null): string {
     cx === null
       ? `L ${w - R} 0`
       : (() => {
-          const x1 = Math.max(R, cx - NOTCH_R - SHOULDER);
-          const x2 = Math.min(w - R, cx + NOTCH_R + SHOULDER);
+          // Each shoulder shrinks if a rounded end is close, so the curve never hits the corner.
+          const sL = Math.max(MIN_SHOULDER, Math.min(SHOULDER, cx - NOTCH_R - R));
+          const sR = Math.max(MIN_SHOULDER, Math.min(SHOULDER, w - R - cx - NOTCH_R));
+          const x1 = Math.max(R, cx - NOTCH_R - sL);
+          const x2 = Math.min(w - R, cx + NOTCH_R + sR);
           return [
             `L ${x1} 0`,
-            `C ${x1 + SHOULDER} 0, ${cx - NOTCH_R} ${NOTCH_D}, ${cx} ${NOTCH_D}`,
-            `C ${cx + NOTCH_R} ${NOTCH_D}, ${x2 - SHOULDER} 0, ${x2} 0`,
+            `C ${x1 + sL * 0.9} 0, ${cx - NOTCH_R * 0.95} ${NOTCH_D}, ${cx} ${NOTCH_D}`,
+            `C ${cx + NOTCH_R * 0.95} ${NOTCH_D}, ${x2 - sR * 0.9} 0, ${x2} 0`,
             `L ${w - R} 0`,
           ].join(" ");
         })();
@@ -110,9 +125,13 @@ export function GlassTabBar({ items, overflow, pathname }: { items: NavItem[]; o
     ...items.map((item) => ({ key: item.href, label: item.label, icon: item.icon, item, active: isActivePath(pathname, item.href) })),
     ...(overflow.length ? [{ key: "more", label: "More", icon: Ellipsis, active: moreActive }] : []),
   ];
+  // Leads (home) sits in the middle, like the design's centre button.
+  const home = slots.findIndex((s) => s.key === "/dashboard");
+  if (home >= 0) slots.splice(Math.floor((slots.length - 1) / 2), 0, ...slots.splice(home, 1));
   const activeIndex = slots.findIndex((s) => s.active);
-  const slotW = width / Math.max(slots.length, 1);
-  const target = width && activeIndex >= 0 ? (activeIndex + 0.5) * slotW : null;
+  const pad = width ? sidePadding(width, slots.length) : 12;
+  const slotW = (width - pad * 2) / Math.max(slots.length, 1);
+  const target = width && activeIndex >= 0 ? pad + (activeIndex + 0.5) * slotW : null;
   const cx = useGlide(target);
   const active = activeIndex >= 0 ? slots[activeIndex] : null;
   const path = width ? barPath(width, cx) : "";
@@ -120,7 +139,7 @@ export function GlassTabBar({ items, overflow, pathname }: { items: NavItem[]; o
 
   return (
     <>
-      <div ref={wrapRef} className="relative w-full max-w-sm" style={{ height: H }}>
+      <div ref={wrapRef} className="relative w-full max-w-md" style={{ height: H }}>
         {width ? (
           <>
             {/* Frosted layer, cut to the bar's shape (notch included). */}
@@ -157,10 +176,8 @@ export function GlassTabBar({ items, overflow, pathname }: { items: NavItem[]; o
                 <path d={path} fill="var(--liquid-shadow)" opacity="0.6" transform="translate(0 10)" filter={`url(#${clipId}-shadow)`} />
               </g>
               <path d={path} fill={`url(#${clipId}-sheen)`} />
-              {/* Inner glow along the bottom, clipped inside the glass. */}
-              <path d={path} fill="none" stroke="var(--liquid-shadow)" strokeWidth="10" opacity="0.18" clipPath={`url(#${clipId}-clip)`} transform="translate(0 4)" />
+              {/* One edge: a faint line that traces the notch (a white rim vanishes on light glass). */}
               <path d={path} fill="none" stroke="var(--tabbar-outline)" strokeWidth="1" />
-              <path d={path} fill="none" stroke="var(--liquid-rim)" strokeWidth="1.5" clipPath={`url(#${clipId}-clip)`} />
             </svg>
 
             {/* The raised circle and its name, gliding with the notch. */}
@@ -169,12 +186,12 @@ export function GlassTabBar({ items, overflow, pathname }: { items: NavItem[]; o
                 {/* Lime glow pooling under the circle, inside the notch. */}
                 <span
                   aria-hidden
-                  className="pointer-events-none absolute rounded-full bg-lime opacity-50 blur-xl"
+                  className="pointer-events-none absolute rounded-full bg-lime opacity-45 blur-xl"
                   style={{ width: CIRCLE, height: CIRCLE * 0.6, left: cx - CIRCLE / 2, top: CIRCLE_Y + 4 }}
                 />
                 <span
                   aria-hidden
-                  className="glass-lens pointer-events-none absolute flex items-center justify-center rounded-full ring-4 ring-white/40"
+                  className="glass-lens pointer-events-none absolute flex items-center justify-center rounded-full"
                   style={{ width: CIRCLE, height: CIRCLE, left: cx - CIRCLE / 2, top: CIRCLE_Y - CIRCLE / 2 }}
                 >
                   <ActiveIcon className="size-[1.35rem]" />
@@ -193,7 +210,7 @@ export function GlassTabBar({ items, overflow, pathname }: { items: NavItem[]; o
         ) : null}
 
         {/* Tap targets: one per slot, full height. */}
-        <ul className="relative flex h-full">
+        <ul className="relative flex h-full" style={{ paddingInline: pad }}>
           {slots.map((slot) => {
             const Icon = slot.icon;
             const inner = (
