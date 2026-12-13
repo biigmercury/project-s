@@ -9,12 +9,14 @@ describe("parseFilters", () => {
   });
 
   it("reads every filter", () => {
-    expect(parse("status=FOLLOW_UP&assignee=me&attention=needs_human&date=7d&q=ngozi")).toEqual({
+    expect(parse("status=FOLLOW_UP&assignee=me&attention=needs_human&date=7d&q=ngozi&optIn=OPTED_IN&list=lst_1")).toEqual({
       status: "FOLLOW_UP",
       assignee: "me",
       attention: "needs_human",
       date: "7d",
       q: "ngozi",
+      optIn: "OPTED_IN",
+      listId: "lst_1",
     });
   });
 
@@ -25,6 +27,10 @@ describe("parseFilters", () => {
     expect(f.date).toBe("any");
   });
 
+  it("ignores an unknown opt-in value", () => {
+    expect(parse("optIn=MAYBE").optIn).toBeNull();
+  });
+
   it("caps the search at 100 characters", () => {
     expect(parse(`q=${"a".repeat(150)}`).q).toHaveLength(100);
   });
@@ -32,7 +38,7 @@ describe("parseFilters", () => {
 
 describe("serializeFilters", () => {
   it("round-trips through parseFilters", () => {
-    const filters: LeadFilters = { status: "CONVERTED", assignee: "unassigned", attention: "needs_human", date: "30d", q: "data" };
+    const filters: LeadFilters = { status: "CONVERTED", assignee: "unassigned", attention: "needs_human", date: "30d", q: "data", optIn: "OPTED_IN", listId: "lst_1" };
     expect(parse(serializeFilters(filters))).toEqual(filters);
   });
 
@@ -46,8 +52,8 @@ describe("serializeFilters", () => {
 describe("toConversationQuery", () => {
   it("maps filters to GET /conversations parameters", () => {
     expect(
-      toConversationQuery({ status: "NEW", assignee: "me", attention: "needs_human", date: "today", q: " ada " }),
-    ).toEqual({ status: "NEW", assignee: "me", state: "NEEDS_PERSON", since: "today", search: "ada" });
+      toConversationQuery({ status: "NEW", assignee: "me", attention: "needs_human", date: "today", q: " ada ", optIn: "UNKNOWN", listId: "lst_2" }),
+    ).toEqual({ status: "NEW", assignee: "me", state: "NEEDS_PERSON", since: "today", search: "ada", optIn: "UNKNOWN", listId: "lst_2" });
     expect(toConversationQuery(DEFAULT_FILTERS)).toEqual({});
   });
 });

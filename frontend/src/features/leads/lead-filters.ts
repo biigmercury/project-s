@@ -1,5 +1,5 @@
 import type { AssigneeFilter, ConversationListQuery } from "@/lib/api/contract";
-import type { LeadStatus } from "@/lib/api/types";
+import type { LeadStatus, OptInStatus } from "@/lib/api/types";
 import { isLeadStatus } from "@/lib/domain/lead-status";
 
 /**
@@ -7,7 +7,7 @@ import { isLeadStatus } from "@/lib/domain/lead-status";
  * bookmarked and shared with a teammate in the same workspace. They map 1:1 to
  * GET /conversations (one status, owner, last-activity preset, search, state).
  *
- *   ?status=FOLLOW_UP&assignee=me&attention=needs_human&date=7d&q=ngozi
+ *   ?status=FOLLOW_UP&assignee=me&attention=needs_human&date=7d&q=ngozi&optIn=OPTED_IN&list=lst_1
  */
 
 export type DatePreset = "any" | "today" | "7d" | "30d";
@@ -18,6 +18,8 @@ export interface LeadFilters {
   attention: "needs_human" | null;
   date: DatePreset;
   q: string;
+  optIn: OptInStatus | null;
+  listId: string | null;
 }
 
 export const DEFAULT_FILTERS: LeadFilters = {
@@ -26,7 +28,11 @@ export const DEFAULT_FILTERS: LeadFilters = {
   attention: null,
   date: "any",
   q: "",
+  optIn: null,
+  listId: null,
 };
+
+const OPT_IN_VALUES: readonly OptInStatus[] = ["OPTED_IN", "UNKNOWN", "OPTED_OUT"];
 
 const DATE_PRESETS: readonly DatePreset[] = ["any", "today", "7d", "30d"];
 
@@ -39,6 +45,8 @@ export function parseFilters(params: URLSearchParams): LeadFilters {
     attention: params.get("attention") === "needs_human" ? "needs_human" : null,
     date: DATE_PRESETS.includes(date as DatePreset) ? (date as DatePreset) : "any",
     q: (params.get("q") ?? "").slice(0, 100),
+    optIn: OPT_IN_VALUES.includes(params.get("optIn") as OptInStatus) ? (params.get("optIn") as OptInStatus) : null,
+    listId: params.get("list") || null,
   };
 }
 
@@ -49,6 +57,8 @@ export function serializeFilters(filters: LeadFilters): string {
   if (filters.attention) params.set("attention", filters.attention);
   if (filters.date !== "any") params.set("date", filters.date);
   if (filters.q.trim()) params.set("q", filters.q.trim());
+  if (filters.optIn) params.set("optIn", filters.optIn);
+  if (filters.listId) params.set("list", filters.listId);
   return params.toString();
 }
 
@@ -64,5 +74,7 @@ export function toConversationQuery(filters: LeadFilters): Omit<ConversationList
   if (filters.attention) query.state = "NEEDS_PERSON";
   if (filters.date !== "any") query.since = filters.date;
   if (filters.q.trim()) query.search = filters.q.trim();
+  if (filters.optIn) query.optIn = filters.optIn;
+  if (filters.listId) query.listId = filters.listId;
   return query;
 }

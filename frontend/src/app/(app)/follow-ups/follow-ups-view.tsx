@@ -1,8 +1,9 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useMemo } from "react";
+import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { CalendarCheck, Undo2 } from "lucide-react";
+import { CalendarCheck } from "lucide-react";
 import { describeError } from "@/lib/api/errors";
 import type { FollowUpItem } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
@@ -12,7 +13,7 @@ import { markFollowUpDone, snoozeFollowUp } from "@/features/follow-ups/follow-u
 import { groupFollowUps } from "@/features/follow-ups/group-follow-ups";
 import { useFollowUpQueue } from "@/features/follow-ups/use-follow-ups";
 import { useUpdateAnyLead } from "@/features/leads/use-leads";
-import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/toast";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/states";
 import { FollowUpRow } from "@/components/follow-ups/follow-up-row";
@@ -23,7 +24,6 @@ import { useScheduled } from "@/features/follow-ups/use-scheduled";
 // Follow-up leads always have an owner (the API requires one), so there's no "Unassigned" view.
 type Scope = "mine" | "all";
 
-const NOTICE_MS = 10_000;
 
 const SCOPES: { value: Scope; label: string }[] = [
   { value: "mine", label: "Mine" },
@@ -63,40 +63,23 @@ export function FollowUpsView() {
   const queue = useFollowUpQueue(ASSIGNEE[scope]);
   const scheduled = useScheduled({ state: "SCHEDULED" });
   const updateLead = useUpdateAnyLead();
-  const [notice, setNotice] = useState<{ text: string; undo: (() => void) | null } | null>(null);
-  const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  // The notice hides after 10s, but not while the pointer or keyboard focus is on it.
-  function pauseNotice() {
-    if (noticeTimer.current) clearTimeout(noticeTimer.current);
-  }
-  function resumeNotice() {
-    pauseNotice();
-    noticeTimer.current = setTimeout(() => setNotice(null), NOTICE_MS);
-  }
-  function showNotice(text: string, undo: (() => void) | null) {
-    setNotice({ text, undo });
-    resumeNotice();
-  }
-
   function runAction(item: FollowUpItem, kind: "done" | "snooze") {
     const name = displayLeadName(item);
     const leadId = item.id;
     const { change, undo } = kind === "done" ? markFollowUpDone(item) : snoozeFollowUp(item);
-    setNotice(null);
     updateLead.mutate(
       { leadId, input: change },
       {
         onSuccess: () =>
-          showNotice(
-            kind === "done" ? `Follow-up with ${name} marked done.` : `Follow-up with ${name} moved back a day.`,
-            () =>
-              updateLead.mutate(
-                { leadId, input: undo },
-                { onSuccess: () => showNotice(`Restored the follow-up with ${name}.`, null) },
-              ),
-          ),
-        onError: (error) => showNotice(`Couldn't update ${name}. ${describeError(error)}`, null),
+          toast({
+            text: kind === "done" ? `Follow-up with ${name} marked done.` : `Follow-up with ${name} moved back a day.`,
+            action: {
+              label: "Undo",
+              undo: true,
+              onClick: () => updateLead.mutate({ leadId, input: undo }, { onSuccess: () => toast(`Restored the follow-up with ${name}.`) }),
+            },
+          }),
+        onError: (error) => toast({ text: `Couldn't update ${name}. ${describeError(error)}`, tone: "error" }),
       },
     );
   }
@@ -159,35 +142,6 @@ export function FollowUpsView() {
         ) : null}
       </div>
 
-      {/* Always mounted so screen readers announce the text when it appears. */}
-      <div role="status" className={cn(!notice && "sr-only")}>
-        {notice ? (
-          <div
-            onPointerEnter={pauseNotice}
-            onPointerLeave={resumeNotice}
-            onFocus={pauseNotice}
-            onBlur={resumeNotice}
-            className="glass-dark flex items-center gap-3 rounded-full py-1.5 pr-1.5 pl-4 text-sm"
-          >
-            <p className="min-w-0 flex-1">{notice.text}</p>
-            {notice.undo ? (
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => {
-                  const undo = notice.undo;
-                  setNotice(null);
-                  undo?.();
-                }}
-                icon={<Undo2 className="size-4" aria-hidden />}
-              >
-                Undo
-              </Button>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
-
       {scheduled.data?.length ? (
         <SectionCard title="Scheduled messages" description="Sent automatically at these times. Each stops by itself if the customer replies, opts out, converts or is lost.">
           <ScheduledList items={scheduled.data} canEdit={can("followup:schedule")} showLead />
@@ -204,7 +158,19 @@ export function FollowUpsView() {
           retrying={queue.isRefetching}
         />
       ) : groups.length === 0 ? (
-        <EmptyState icon={CalendarCheck} title={EMPTY[scope].title} description={EMPTY[scope].description} />
+        <EmptyState
+          icon={CalendarCheck}
+          title={EMPTY[scope].title}
+          description={EMPTY[scope].description}
+          action={
+            <Link
+              href="/dashboard"
+              className="inline-flex h-11 items-center rounded-full bg-surface-3 px-4 text-sm font-medium hover:bg-line"
+            >
+              Go to leads
+            </Link>
+          }
+        />
       ) : (
         <div className="space-y-6">
           {groups.map((group) => (

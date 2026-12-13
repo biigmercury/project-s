@@ -144,7 +144,8 @@ function ConversationLoaded({ conversationId }: { conversationId: string }) {
           : handBack.isPending
             ? "handback"
             : null;
-  const lockError = takeOver.error ?? resume.error ?? close.error ?? reopen.error ?? handBack.error ?? retryMessage.error;
+  // Action errors show as toasts (see useConversationAction); only a failed retry stays inline.
+  const lockError = retryMessage.error;
   const runAction = (action: (typeof actions)[number]) => {
     actions.forEach((a) => a !== action && a.reset());
     action.mutate();

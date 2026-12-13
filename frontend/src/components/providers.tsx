@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { isApiError } from "@/lib/api/errors";
 import { queryKeys } from "@/lib/query-keys";
+import { Toaster } from "@/components/ui/toast";
 // Loaded on every page so the browser's install event is caught early.
 import "@/lib/pwa/install-prompt";
 
@@ -39,5 +40,10 @@ function makeQueryClient() {
 
 export function Providers({ children }: { children: ReactNode }) {
   const [queryClient] = useState(makeQueryClient);
-  return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+  return (
+    <QueryClientProvider client={queryClient}>
+      {children}
+      <Toaster />
+    </QueryClientProvider>
+  );
 }

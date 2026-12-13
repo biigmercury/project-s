@@ -4,9 +4,10 @@ import { useCallback, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { describeError } from "@/lib/api/errors";
-import type { Conversation, ConversationDetail, TimelineMessage } from "@/lib/api/types";
+import type { Conversation, ConversationDetail, TimelineMessage, UserRef } from "@/lib/api/types";
 import { POLL_MS, queryKeys } from "@/lib/query-keys";
-import { useWorkspace } from "@/lib/session/session-context";
+import { useCurrentUser, useWorkspace } from "@/lib/session/session-context";
+import { toast } from "@/components/ui/toast";
 
 /** GET /conversations/:id: the conversation, its lead, and the merged timeline. */
 export function useConversation(conversationId: string) {
@@ -22,7 +23,7 @@ export function useConversation(conversationId: string) {
   });
 }
 
-/** After takeover/resume/close/reopen: the server decides the state; no optimistic flip. */
+/** After takeover/resume/close/reopen: the server's copy replaces ours, then lists and counts refresh. */
 function useApplyConversation(conversationId: string) {
   const { businessId } = useWorkspace();
   const queryClient = useQueryClient();
@@ -39,17 +40,63 @@ function useApplyConversation(conversationId: string) {
   );
 }
 
-function useConversationAction(conversationId: string, run: (businessId: string, id: string) => Promise<Conversation>) {
+type Optimistic = (detail: ConversationDetail, me: UserRef) => Partial<Conversation>;
+
+/**
+ * Take over, hand back and resume flip the screen at once (optimistic), then
+ * the server's answer replaces it. If the server refuses (say a teammate took
+ * the chat first), the old state comes back and a toast says why.
+ */
+function useConversationAction(
+  conversationId: string,
+  run: (businessId: string, id: string) => Promise<Conversation>,
+  { optimistic, done }: { optimistic?: Optimistic; done: string },
+) {
   const { businessId } = useWorkspace();
+  const me = useCurrentUser();
+  const queryClient = useQueryClient();
   const apply = useApplyConversation(conversationId);
-  return useMutation({ mutationFn: () => run(businessId, conversationId), onSuccess: apply });
+  const key = queryKeys.conversation(businessId, conversationId);
+  return useMutation({
+    mutationFn: () => run(businessId, conversationId),
+    onMutate: async () => {
+      if (!optimistic) return { previous: undefined };
+      await queryClient.cancelQueries({ queryKey: key });
+      const previous = queryClient.getQueryData<ConversationDetail>(key);
+      if (previous) queryClient.setQueryData<ConversationDetail>(key, { ...previous, ...optimistic(previous, me) });
+      return { previous };
+    },
+    onError: (error, _vars, context) => {
+      if (context?.previous) queryClient.setQueryData(key, context.previous);
+      toast({ text: describeError(error), tone: "error" });
+      void queryClient.invalidateQueries({ queryKey: key });
+    },
+    onSuccess: (conversation) => {
+      apply(conversation);
+      toast(done);
+    },
+  });
 }
 
-export const useTakeOver = (id: string) => useConversationAction(id, api.takeOver);
-export const useResume = (id: string) => useConversationAction(id, api.resume);
-export const useHandBack = (id: string) => useConversationAction(id, api.handBack);
-export const useCloseConversation = (id: string) => useConversationAction(id, api.closeConversation);
-export const useReopenConversation = (id: string) => useConversationAction(id, api.reopenConversation);
+const now = () => new Date().toISOString();
+
+export const useTakeOver = (id: string) =>
+  useConversationAction(id, api.takeOver, {
+    done: "You're handling this chat. Auto-reply is paused.",
+    optimistic: (_d, me) => ({ mode: "HUMAN", state: "PERSON_HANDLING", takenOverBy: me, modeChangedAt: now() }),
+  });
+export const useResume = (id: string) =>
+  useConversationAction(id, api.resume, {
+    done: "Auto-reply is back on.",
+    optimistic: () => ({ mode: "AUTO", state: "AUTO_REPLYING", takenOverBy: null, modeChangedAt: now() }),
+  });
+export const useHandBack = (id: string) =>
+  useConversationAction(id, api.handBack, {
+    done: "Handed back. Your team has been pinged.",
+    optimistic: () => ({ mode: "NEEDS_PERSON", state: "NEEDS_PERSON", takenOverBy: null, modeChangedAt: now() }),
+  });
+export const useCloseConversation = (id: string) => useConversationAction(id, api.closeConversation, { done: "Conversation closed." });
+export const useReopenConversation = (id: string) => useConversationAction(id, api.reopenConversation, { done: "Conversation reopened." });
 
 export function useRetryMessage(conversationId: string) {
   const { businessId } = useWorkspace();

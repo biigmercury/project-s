@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import type { BroadcastInput } from "@/lib/api/contract";
 import { POLL_MS, queryKeys } from "@/lib/query-keys";
 import { useWorkspace } from "@/lib/session/session-context";
+import { toast } from "@/components/ui/toast";
 
 /** Broadcast history; polls quickly while one is sending so progress moves. */
 export function useBroadcasts() {
@@ -38,7 +39,13 @@ function useBroadcastsChanged() {
 export function useSendBroadcast() {
   const { businessId } = useWorkspace();
   const changed = useBroadcastsChanged();
-  return useMutation({ mutationFn: (input: BroadcastInput) => api.sendBroadcast(businessId, input), onSuccess: changed });
+  return useMutation({
+    mutationFn: (input: BroadcastInput) => api.sendBroadcast(businessId, input),
+    onSuccess: (b) => {
+      changed();
+      toast(b.state === "DRAFT" ? `"${b.name}" is scheduled.` : `"${b.name}" is sending.`);
+    },
+  });
 }
 
 export function usePauseResume() {
@@ -47,6 +54,9 @@ export function usePauseResume() {
   return useMutation({
     mutationFn: ({ id, action }: { id: string; action: "pause" | "resume" }) =>
       action === "pause" ? api.pauseBroadcast(businessId, id) : api.resumeBroadcast(businessId, id),
-    onSuccess: changed,
+    onSuccess: (b) => {
+      changed();
+      toast(b.state === "PAUSED" ? `"${b.name}" paused.` : `"${b.name}" resumed.`);
+    },
   });
 }

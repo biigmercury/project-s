@@ -183,6 +183,7 @@ export function LeadCard({ item, currentUserId }: LeadCardProps) {
     <Link
       href={`/conversations/${item.id}`}
       prefetch={false}
+      data-lead-card=""
       className="group relative block h-full rounded-card"
       aria-label={`${name}. ${handlerLabel ?? STATE_TITLE[item.state]}. Open conversation`}
     >

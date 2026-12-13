@@ -2,12 +2,13 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { Search, SlidersHorizontal, X } from "lucide-react";
-import type { LeadStatus, Member } from "@/lib/api/types";
+import type { ContactList, LeadStatus, Member, OptInStatus } from "@/lib/api/types";
 import { LEAD_STATUSES, LEAD_STATUS_SHORT_LABEL } from "@/lib/domain/lead-status";
 import { cn } from "@/lib/cn";
 import { useOverflowFade } from "@/lib/use-overflow-fade";
 import { DEFAULT_FILTERS, hasActiveFilters, type DatePreset, type LeadFilters } from "@/features/leads/lead-filters";
 import { Button } from "@/components/ui/button";
+import { SEARCH_SHORTCUT_ATTR } from "@/lib/use-shortcut";
 
 interface LeadFilterBarProps {
   filters: LeadFilters;
@@ -17,7 +18,15 @@ interface LeadFilterBarProps {
   /** Leads per status (GET /conversations/summary), shown on the status pills. */
   statusCounts?: Record<LeadStatus, number>;
   total?: number;
+  /** Contact lists; the list filter only shows when the role can see lists. */
+  lists?: ContactList[];
 }
+
+const OPT_IN_OPTIONS: { value: OptInStatus; label: string }[] = [
+  { value: "OPTED_IN", label: "Opted in" },
+  { value: "UNKNOWN", label: "No opt-in" },
+  { value: "OPTED_OUT", label: "Opted out" },
+];
 
 const DATE_OPTIONS: { value: DatePreset; label: string }[] = [
   { value: "any", label: "Any time" },
@@ -42,11 +51,13 @@ const sheetLabel = "text-xs font-medium text-ink-muted md:sr-only";
  * active filters show as removable chips so the lead cards start near the top.
  * The controls are rendered once and only change layout, so ids stay unique.
  */
-export function LeadFilterBar({ filters, onChange, members, currentUserId, statusCounts, total }: LeadFilterBarProps) {
+export function LeadFilterBar({ filters, onChange, members, currentUserId, statusCounts, total, lists }: LeadFilterBarProps) {
   const ids = {
     search: useId(),
     assignee: useId(),
     date: useId(),
+    optIn: useId(),
+    list: useId(),
     sheetTitle: useId(),
   };
   const [searchDraft, setSearchDraft] = useState(filters.q);
@@ -126,6 +137,12 @@ export function LeadFilterBar({ filters, onChange, members, currentUserId, statu
     ...(filters.date !== "any"
       ? [{ key: "date", label: dateLabel(), remove: () => onChange({ ...filters, date: "any" }) }]
       : []),
+    ...(filters.optIn
+      ? [{ key: "optIn", label: OPT_IN_OPTIONS.find((o) => o.value === filters.optIn)?.label ?? "", remove: () => onChange({ ...filters, optIn: null }) }]
+      : []),
+    ...(filters.listId
+      ? [{ key: "list", label: lists?.find((l) => l.id === filters.listId)?.name ?? "List", remove: () => onChange({ ...filters, listId: null }) }]
+      : []),
   ];
 
   return (
@@ -147,6 +164,8 @@ export function LeadFilterBar({ filters, onChange, members, currentUserId, statu
               onChange={(event) => setSearchDraft(event.target.value)}
               placeholder="Name or number"
               maxLength={100}
+              {...{ [SEARCH_SHORTCUT_ATTR]: "" }}
+              aria-keyshortcuts="/"
               className={cn(glassControl, "w-full pr-4 pl-11 placeholder:text-ink-subtle")}
             />
           </div>
@@ -242,6 +261,46 @@ export function LeadFilterBar({ filters, onChange, members, currentUserId, statu
               ))}
             </select>
           </div>
+
+          <div className="space-y-1.5 md:contents">
+            <label htmlFor={ids.optIn} className={sheetLabel}>
+              Opt-in
+            </label>
+            <select
+              id={ids.optIn}
+              value={filters.optIn ?? ""}
+              onChange={(event) => onChange({ ...filters, optIn: (event.target.value || null) as OptInStatus | null })}
+              className={selectClass}
+            >
+              <option value="">Any opt-in</option>
+              {OPT_IN_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {lists?.length ? (
+            <div className="space-y-1.5 md:contents">
+              <label htmlFor={ids.list} className={sheetLabel}>
+                Contact list
+              </label>
+              <select
+                id={ids.list}
+                value={filters.listId ?? ""}
+                onChange={(event) => onChange({ ...filters, listId: event.target.value || null })}
+                className={selectClass}
+              >
+                <option value="">Any list</option>
+                {lists.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
 
           {hasActiveFilters(filters) ? (
             <Button

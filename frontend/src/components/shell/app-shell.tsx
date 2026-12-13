@@ -19,6 +19,7 @@ import { EmptyState, ErrorState } from "@/components/ui/states";
 import { MockDevPanel } from "@/components/dev/mock-dev-panel";
 import { useLiveUpdates } from "@/features/live/use-live-updates";
 import { NotificationBell, NotificationPinger } from "@/components/notifications/notification-bell";
+import { KeyboardShortcuts } from "@/components/shell/keyboard-shortcuts";
 import { registerServiceWorker } from "@/lib/pwa/push";
 import { AttentionBadge } from "./attention-badge";
 import { FollowUpBadge } from "./follow-up-badge";
@@ -184,6 +185,7 @@ function ShellLayout({ children }: { children: ReactNode }) {
       )}
 
       <NotificationPinger />
+      <KeyboardShortcuts />
       {API_MODE === "mock" ? <MockDevPanel /> : null}
     </div>
   );

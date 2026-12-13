@@ -151,7 +151,9 @@ export function BillingView() {
                 ))}
               </div>
             ) : (
-              <p className="text-sm text-ink-muted">No spend this month.</p>
+              <p className="text-sm text-ink-muted">
+                No spend this month. Costs show here as auto-replies, follow-ups and broadcasts go out.
+              </p>
             )}
           </SectionCard>
         </>

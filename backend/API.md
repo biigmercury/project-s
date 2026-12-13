@@ -241,6 +241,8 @@ Phones are normalised to E.164 (Nigerian `080…` → `+23480…`). For CSV/Exce
 
 Lead responses add `optIn`. **The leads CSV export should add an `Opt-in` column** after `Status`.
 
+**Dashboard filters.** `GET /conversations` takes two more optional query params: `optIn` (`OPTED_IN` \| `UNKNOWN` \| `OPTED_OUT`) and `listId` (only leads in that contact list). Both combine with the existing filters (AND).
+
 ## Chat sync and sorting
 
 Needs `connection:manage`.

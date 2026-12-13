@@ -1,13 +1,26 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Bell, CheckCheck, Hand, Megaphone, Siren, Undo2, Upload, Wallet, X } from "lucide-react";
 import type { AppNotification, NotificationType } from "@/lib/api/types";
 import { formatRelativeShort } from "@/lib/format";
 import { cn } from "@/lib/cn";
-import { playPing, showLocalNotification } from "@/lib/pwa/push";
+import { enablePush, notificationPermission, playPing, pushSupport, showLocalNotification } from "@/lib/pwa/push";
+import { TOAST_REGION_ID, toast as showToast } from "@/components/ui/toast";
+
+const PUSH_PROMPT_KEY = "sb:push-prompt-dismissed";
+
+/** First urgent ping on a device that hasn't decided on notifications yet: offer to turn them on. */
+function shouldAskForPush(): boolean {
+  try {
+    return pushSupport() === "supported" && notificationPermission() === "default" && !localStorage.getItem(PUSH_PROMPT_KEY);
+  } catch {
+    return false;
+  }
+}
 import { useMarkNotificationsRead, useNotifications, useNotificationSettings } from "@/features/notifications/use-notifications";
 import { Button } from "@/components/ui/button";
 
@@ -148,6 +161,7 @@ export function NotificationPinger() {
   const markRead = useMarkNotificationsRead();
   const seen = useRef<Set<string> | null>(null);
   const [toast, setToast] = useState<AppNotification | null>(null);
+  const [askPush, setAskPush] = useState(false);
 
   useEffect(() => {
     const items = notifications.data?.items;
@@ -163,6 +177,7 @@ export function NotificationPinger() {
     if (!ping) return;
     if (settings.data?.sound !== false) playPing();
     setToast(ping);
+    setAskPush((ping.type === "NEEDS_PERSON" || ping.type === "HANDED_BACK") && shouldAskForPush());
     if (document.hidden) void showLocalNotification("A customer needs a person", ping.text, hrefOf(ping), ping.conversationId ?? ping.id);
   }, [notifications.data, settings.data]);
 
@@ -174,10 +189,16 @@ export function NotificationPinger() {
 
   if (!toast) return null;
   const urgent = toast.type === "NEEDS_PERSON" || toast.type === "HANDED_BACK";
-  return (
+  const dismissPushPrompt = () => {
+    setAskPush(false);
+    try {
+      localStorage.setItem(PUSH_PROMPT_KEY, "1");
+    } catch {}
+  };
+  const card = (
     <div
       role="alert"
-      className="fixed inset-x-3 bottom-24 z-50 mx-auto flex max-w-sm items-start gap-3 rounded-card border border-line bg-surface-2 p-3 shadow-2xl md:right-6 md:bottom-6 md:left-auto md:mx-0"
+      className="pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-card border border-line bg-surface-2 p-3 shadow-2xl"
     >
       <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-full", urgent ? "bg-danger text-on-danger" : "bg-lime text-on-lime")}>
         {urgent ? <Siren className="size-4" aria-hidden /> : <Bell className="size-4" aria-hidden />}
@@ -196,10 +217,37 @@ export function NotificationPinger() {
         >
           {urgent ? "Open and take over" : "Open"}
         </Button>
+        {askPush ? (
+          <div className="space-y-1.5 border-t border-line pt-2">
+            <p className="text-xs text-ink-muted">Get these pings even when the app is closed?</p>
+            <div className="flex gap-2">
+              <Button
+                size="sm"
+                onClick={async () => {
+                  dismissPushPrompt();
+                  const result = await enablePush();
+                  showToast(
+                    result === "granted"
+                      ? "Notifications are on for this device."
+                      : { text: "Notifications stay off. You can turn them on from the Notifications page.", tone: "info" },
+                  );
+                }}
+              >
+                Turn on
+              </Button>
+              <Button size="sm" variant="ghost" onClick={dismissPushPrompt}>
+                Not now
+              </Button>
+            </div>
+          </div>
+        ) : null}
       </div>
       <button type="button" onClick={() => setToast(null)} aria-label="Dismiss" className="rounded-full p-1.5 text-ink-muted hover:bg-surface-3 hover:text-ink">
         <X className="size-4" aria-hidden />
       </button>
     </div>
   );
+  // Shares the toast column so it never covers a "Saved" toast.
+  const region = document.getElementById(TOAST_REGION_ID);
+  return region ? createPortal(card, region) : card;
 }

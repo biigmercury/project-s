@@ -35,11 +35,58 @@ function useLeadSaved() {
   };
 }
 
+type FollowUpPage = Awaited<ReturnType<typeof api.listFollowUps>>;
+
+/**
+ * Lead changes show at once (optimistic): the open conversation's lead and the
+ * follow-up queue update before the server answers, and roll back if it refuses.
+ */
+function useOptimisticLead() {
+  const { businessId } = useWorkspace();
+  const queryClient = useQueryClient();
+  const conversationQueries = { queryKey: ["biz", businessId, "conversation"], predicate: (q: { queryKey: readonly unknown[] }) => q.queryKey.length === 4 };
+  const followUpQueries = { queryKey: ["biz", businessId, "conversations", "follow-ups"] };
+
+  const onMutate = async ({ leadId, input }: { leadId: string; input: UpdateLeadInput }) => {
+    await queryClient.cancelQueries(conversationQueries);
+    await queryClient.cancelQueries(followUpQueries);
+    const snapshot = [
+      ...queryClient.getQueriesData<ConversationDetail>(conversationQueries),
+      ...queryClient.getQueriesData<FollowUpPage>(followUpQueries),
+    ];
+    queryClient.setQueriesData<ConversationDetail>(conversationQueries, (detail) =>
+      detail && detail.lead.id === leadId ? { ...detail, lead: { ...detail.lead, ...input } as Lead } : detail,
+    );
+    queryClient.setQueriesData<FollowUpPage>(followUpQueries, (page) => {
+      if (!page) return page;
+      // Leaving Follow-up (done, converted, lost) takes it off the queue; a new date moves it.
+      const leaves = input.status !== undefined && input.status !== "FOLLOW_UP";
+      return {
+        ...page,
+        items: leaves
+          ? page.items.filter((i) => i.id !== leadId)
+          : page.items.map((i) => (i.id === leadId && input.followUpDueAt ? { ...i, followUpDueAt: input.followUpDueAt } : i)),
+      };
+    });
+    return { snapshot };
+  };
+
+  const onError = (_error: unknown, _vars: unknown, context?: { snapshot: [readonly unknown[], unknown][] }) => {
+    context?.snapshot.forEach(([key, data]) => queryClient.setQueryData(key, data));
+  };
+
+  return { onMutate, onError };
+}
+
 export function useUpdateLead(leadId: string) {
   const { businessId } = useWorkspace();
   const onSuccess = useLeadSaved();
+  const { onMutate, onError } = useOptimisticLead();
   return useMutation({
     mutationFn: (input: UpdateLeadInput) => api.updateLead(businessId, leadId, input),
+    onMutate: (input) => onMutate({ leadId, input }),
+    onError,
+    // The details panel shows "Saved" next to its button, so no toast here.
     onSuccess,
   });
 }
@@ -48,9 +95,12 @@ export function useUpdateLead(leadId: string) {
 export function useUpdateAnyLead() {
   const { businessId } = useWorkspace();
   const onSuccess = useLeadSaved();
+  const { onMutate, onError } = useOptimisticLead();
   return useMutation({
     mutationFn: ({ leadId, input }: { leadId: string; input: UpdateLeadInput }) =>
       api.updateLead(businessId, leadId, input),
+    onMutate,
+    onError,
     onSuccess,
   });
 }

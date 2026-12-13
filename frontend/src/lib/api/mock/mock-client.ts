@@ -460,6 +460,8 @@ export const mockClient: ApiClient = {
             if (!nameHit && !phoneHit) return false;
           }
           if (since !== null && (!c.lastMessageAt || new Date(c.lastMessageAt).getTime() < since)) return false;
+          if (q.optIn && (db.optIns.find((o) => o.leadId === lead.id)?.status ?? "UNKNOWN") !== q.optIn) return false;
+          if (q.listId && !db.listMembers.some((m) => m.listId === q.listId && m.leadId === lead.id)) return false;
           if (q.state === "NEEDS_PERSON" && c.mode !== "NEEDS_PERSON") return false;
           if (q.state === "PERSON_HANDLING" && c.mode !== "HUMAN") return false;
           if (q.state === "AUTO_REPLYING" && (c.mode !== "AUTO" || c.closedAt)) return false;

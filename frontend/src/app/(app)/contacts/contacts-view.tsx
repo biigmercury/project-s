@@ -75,7 +75,7 @@ export function ContactsView() {
                 Search contacts
               </label>
               <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-subtle" aria-hidden />
-              <input id={searchId} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name or phone" className={`${inputClass} pl-9`} />
+              <input id={searchId} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name or phone" className={`${inputClass} pl-9`} data-shortcut-search="" aria-keyshortcuts="/" />
             </div>
             <label htmlFor={optInId} className="sr-only">
               Opt-in status
@@ -113,7 +113,30 @@ export function ContactsView() {
             <EmptyState
               icon={Users}
               title={search || optIn ? "No contacts match" : activeList ? "This list is empty" : "No contacts yet"}
-              description={search || optIn ? "Try a different search or filter." : "Import a file, or contacts appear here when customers message you."}
+              description={
+                search || optIn
+                  ? "Try a different search or filter."
+                  : activeList
+                    ? "Add people to this list when you import a file, or from a lead's details."
+                    : "Import a CSV, Excel or vCard file, or contacts appear here when customers message you."
+              }
+              action={
+                search || optIn ? (
+                  <Button
+                    onClick={() => {
+                      setSearch("");
+                      setOptIn("");
+                    }}
+                  >
+                    Clear filters
+                  </Button>
+                ) : can("contacts:import") ? (
+                  <Link href="/contacts/import" className="inline-flex h-11 items-center gap-2 rounded-full bg-lime px-4 text-sm font-medium text-on-lime hover:bg-lime-strong">
+                    <Upload className="size-4" aria-hidden />
+                    Import contacts
+                  </Link>
+                ) : undefined
+              }
             />
           ) : (
             <>

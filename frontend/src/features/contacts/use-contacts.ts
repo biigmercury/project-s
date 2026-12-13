@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import type { ContactQuery, ImportConfirmInput } from "@/lib/api/contract";
 import { queryKeys } from "@/lib/query-keys";
 import { useWorkspace } from "@/lib/session/session-context";
+import { toast } from "@/components/ui/toast";
 
 export function useContacts(query: ContactQuery) {
   const { businessId } = useWorkspace();
@@ -15,12 +16,13 @@ export function useContacts(query: ContactQuery) {
   });
 }
 
-export function useContactLists() {
+export function useContactLists({ enabled = true }: { enabled?: boolean } = {}) {
   const { businessId } = useWorkspace();
   return useQuery({
     queryKey: queryKeys.contactLists(businessId),
     queryFn: () => api.listContactLists(businessId),
     select: (d) => d.items,
+    enabled,
   });
 }
 
@@ -36,7 +38,13 @@ function useContactsChanged() {
 export function useCreateList() {
   const { businessId } = useWorkspace();
   const changed = useContactsChanged();
-  return useMutation({ mutationFn: (name: string) => api.createContactList(businessId, { name }), onSuccess: changed });
+  return useMutation({
+    mutationFn: (name: string) => api.createContactList(businessId, { name }),
+    onSuccess: (l) => {
+      changed();
+      toast(`List "${l.name}" created.`);
+    },
+  });
 }
 
 export function useRenameList() {
@@ -44,14 +52,23 @@ export function useRenameList() {
   const changed = useContactsChanged();
   return useMutation({
     mutationFn: ({ id, name }: { id: string; name: string }) => api.renameContactList(businessId, id, { name }),
-    onSuccess: changed,
+    onSuccess: (l) => {
+      changed();
+      toast(`Renamed to "${l.name}".`);
+    },
   });
 }
 
 export function useDeleteList() {
   const { businessId } = useWorkspace();
   const changed = useContactsChanged();
-  return useMutation({ mutationFn: (id: string) => api.deleteContactList(businessId, id), onSuccess: changed });
+  return useMutation({
+    mutationFn: (id: string) => api.deleteContactList(businessId, id),
+    onSuccess: () => {
+      changed();
+      toast("List deleted. Its contacts are still in All contacts.");
+    },
+  });
 }
 
 export function usePreviewImport() {

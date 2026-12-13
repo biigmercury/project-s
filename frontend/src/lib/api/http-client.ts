@@ -76,6 +76,8 @@ function conversationQuery(q: ConversationListQuery): string {
     since: q.since,
     status: q.status,
     state: q.state,
+    optIn: q.optIn,
+    listId: q.listId,
     limit: q.limit,
     cursor: q.cursor,
   });

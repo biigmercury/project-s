@@ -9,6 +9,7 @@ import { cn } from "@/lib/cn";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { WaitingFor } from "@/components/leads/waiting-for";
+import { useShortcut } from "@/lib/use-shortcut";
 
 interface TakeoverBarProps {
   conversation: Conversation;
@@ -53,6 +54,8 @@ export function TakeoverBar({
 }: TakeoverBarProps) {
   const [confirm, setConfirm] = useState<"resume" | "handback" | "release" | null>(null);
   const mode = modeOf(conversation, currentUserId);
+  // `t` takes over from a computer when the Take over button is showing.
+  useShortcut("t", onTakeOver, canTakeOver && (mode === "auto" || mode === "needs_person") && busy === null);
   const since = conversation.modeChangedAt ? formatRelativeShort(conversation.modeChangedAt) : null;
   // A teammate replying in the WhatsApp phone app pauses auto-reply with no person attached.
   const handler = conversation.takenOverBy?.name ?? "Someone, from the WhatsApp app,";
@@ -138,6 +141,8 @@ export function TakeoverBar({
                 disabled={disabled}
                 icon={<Hand className="size-4" aria-hidden />}
                 className="max-sm:hidden"
+                aria-keyshortcuts="t"
+                title="Take over (T)"
               >
                 Take over
               </Button>
@@ -149,7 +154,7 @@ export function TakeoverBar({
             </Button>
           ) : null}
           {canTakeOver && mode === "needs_person" ? (
-            <Button variant="primary" size="sm" onClick={onTakeOver} loading={busy === "takeover"} disabled={disabled} icon={<Hand className="size-4" aria-hidden />}>
+            <Button variant="primary" size="sm" onClick={onTakeOver} loading={busy === "takeover"} disabled={disabled} icon={<Hand className="size-4" aria-hidden />} aria-keyshortcuts="t" title="Take over (T)">
               Take over
             </Button>
           ) : null}

@@ -4,6 +4,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
 import { useWorkspace } from "@/lib/session/session-context";
+import { toast } from "@/components/ui/toast";
+
+const when = (iso: string) => new Date(iso).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
 /** Scheduled follow-up messages (PRD v4), soonest first. */
 export function useScheduled(query: { leadId?: string; state?: "SCHEDULED" } = {}) {
@@ -26,7 +29,10 @@ export function useScheduleMessage() {
   const changed = useScheduledChanged();
   return useMutation({
     mutationFn: (input: { leadId: string; text: string; sendAt: string }) => api.scheduleMessage(businessId, input),
-    onSuccess: changed,
+    onSuccess: (m) => {
+      changed();
+      toast(`Follow-up scheduled for ${when(m.sendAt)}.`);
+    },
   });
 }
 
@@ -35,12 +41,21 @@ export function useUpdateScheduled() {
   const changed = useScheduledChanged();
   return useMutation({
     mutationFn: ({ id, ...input }: { id: string; text?: string; sendAt?: string }) => api.updateScheduled(businessId, id, input),
-    onSuccess: changed,
+    onSuccess: (m) => {
+      changed();
+      toast(`Scheduled message saved for ${when(m.sendAt)}.`);
+    },
   });
 }
 
 export function useCancelScheduled() {
   const { businessId } = useWorkspace();
   const changed = useScheduledChanged();
-  return useMutation({ mutationFn: (id: string) => api.cancelScheduled(businessId, id), onSuccess: changed });
+  return useMutation({
+    mutationFn: (id: string) => api.cancelScheduled(businessId, id),
+    onSuccess: () => {
+      changed();
+      toast("Scheduled message cancelled.");
+    },
+  });
 }

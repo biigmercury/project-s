@@ -133,7 +133,9 @@ export function NotificationsView() {
               ))}
             </ul>
           ) : (
-            <p className="text-sm text-ink-muted">Nothing yet.</p>
+            <p className="text-sm text-ink-muted">
+              No pings yet. Customers who need a person, hand-backs, finished broadcasts and imports show up here.
+            </p>
           )
         ) : (
           <Skeleton className="h-32 w-full rounded-2xl" />

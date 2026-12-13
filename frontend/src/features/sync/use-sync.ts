@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import type { LeadStatus, SortMode } from "@/lib/api/types";
 import { POLL_MS, queryKeys } from "@/lib/query-keys";
 import { useWorkspace } from "@/lib/session/session-context";
+import { toast } from "@/components/ui/toast";
 
 export function useSync() {
   const { businessId } = useWorkspace();
@@ -20,7 +21,10 @@ export function useStartSync() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: { sortMode: SortMode; consent: boolean }) => api.startSync(businessId, input),
-    onSuccess: (data) => queryClient.setQueryData(queryKeys.sync(businessId), data),
+    onSuccess: (data) => {
+      queryClient.setQueryData(queryKeys.sync(businessId), data);
+      toast({ text: "Sync started. This can take a few minutes.", tone: "info" });
+    },
   });
 }
 
@@ -56,6 +60,9 @@ export function useAddNumber() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (label: string) => api.addNumber(businessId, { label }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.numbers(businessId) }),
+    onSuccess: (n) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.numbers(businessId) });
+      toast(`"${n.label}" added. Link the phone by scanning its QR code.`);
+    },
   });
 }

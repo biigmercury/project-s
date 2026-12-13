@@ -13,6 +13,7 @@ import {
 } from "@/features/leads/lead-filters";
 import { useConversationList, useConversationSummary, useNeedsHumanCount } from "@/features/conversations/use-conversations";
 import { useMembers } from "@/features/leads/use-leads";
+import { useContactLists } from "@/features/contacts/use-contacts";
 import { useMyFollowUpsDue } from "@/features/follow-ups/use-follow-ups";
 import { useCurrentUser, useWorkspace } from "@/lib/session/session-context";
 import { Button } from "@/components/ui/button";
@@ -22,7 +23,10 @@ import { DashboardSummary } from "@/components/leads/dashboard-summary";
 import { ExportLeadsButton } from "@/components/leads/export-leads-button";
 import { LeadFilterBar } from "@/components/leads/lead-filter-bar";
 import { LeadRows, LeadRowsSkeleton } from "@/components/leads/lead-grid";
+import { moveFocus, useShortcut } from "@/lib/use-shortcut";
 import { InstallAppCard } from "@/components/shell/install-app-card";
+import { SetupBanner } from "@/components/onboarding/setup-banner";
+import { SpendLimitBanner } from "@/components/billing/spend-limit-banner";
 
 export function DashboardView() {
   const router = useRouter();
@@ -45,11 +49,15 @@ export function DashboardView() {
   const leads = useConversationList(query);
   const summary = useConversationSummary();
   const members = useMembers();
+  const lists = useContactLists({ enabled: can("contacts:lists") });
   const attention = useNeedsHumanCount();
   const myFollowUps = useMyFollowUpsDue({ enabled: can("followup:view") });
 
   const items = useMemo(() => leads.data?.pages.flatMap((page) => page.items) ?? [], [leads.data]);
   const filtered = hasActiveFilters(filters);
+  // j/k walk the lead cards in reading order; Enter opens the focused one.
+  useShortcut("j", () => moveFocus("[data-lead-card]", 1));
+  useShortcut("k", () => moveFocus("[data-lead-card]", -1));
   const showNeedsHuman = () => setFilters({ ...filters, attention: "needs_human" });
 
   return (
@@ -86,6 +94,8 @@ export function DashboardView() {
         />
       ) : null}
 
+      <SetupBanner />
+      <SpendLimitBanner />
       <InstallAppCard />
 
       <LeadFilterBar
@@ -95,6 +105,7 @@ export function DashboardView() {
         currentUserId={user.id}
         statusCounts={summary.data?.statusCounts}
         total={summary.data?.total}
+        lists={lists.data}
       />
 
       {leads.isPending ? (
@@ -111,7 +122,7 @@ export function DashboardView() {
           <EmptyState
             icon={SearchX}
             title="No leads match these filters"
-            description="Try a different status, owner or time range."
+            description="Try a different status, owner, opt-in, list or time range."
             action={
               <Button onClick={() => setFilters(DEFAULT_FILTERS)}>
                 Clear filters

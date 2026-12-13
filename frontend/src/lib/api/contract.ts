@@ -56,6 +56,10 @@ export interface ConversationListQuery {
   since?: "today" | "7d" | "30d";
   status?: LeadStatus;
   state?: ListedState;
+  /** v2: only leads with this opt-in status. */
+  optIn?: OptInStatus;
+  /** v2: only leads in this contact list. */
+  listId?: string;
   /** 1–100, default 50. */
   limit?: number;
   cursor?: string;

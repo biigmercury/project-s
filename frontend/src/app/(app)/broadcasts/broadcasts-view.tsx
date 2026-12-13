@@ -80,7 +80,7 @@ function Composer() {
     );
 
   return (
-    <SectionCard title="New broadcast">
+    <SectionCard title="New broadcast" id="new-broadcast">
       <form onSubmit={submit} className="space-y-4" noValidate>
         <Field id={ids.name} label="Name" hint="Only your team sees this." error={fieldError?.name === "name" ? fieldError.message : undefined}>
           <input id={ids.name} value={name} maxLength={80} onChange={(ev) => setName(ev.target.value)} placeholder="e.g. December promo" className={inputClass} aria-describedby={fieldDescribedBy(ids.name, { hint: "x" })} />
@@ -214,7 +214,22 @@ function History() {
       ) : broadcasts.isError ? (
         <ErrorState title="Couldn't load broadcasts" error={broadcasts.error} onRetry={() => void broadcasts.refetch()} />
       ) : broadcasts.data.length === 0 ? (
-        <EmptyState icon={Megaphone} title="No broadcasts yet" description="Your first one shows here with delivered, read and replied counts." />
+        <EmptyState
+          icon={Megaphone}
+          title="No broadcasts yet"
+          description="Send one message to a whole contact list. It shows here with delivered, read and replied counts."
+          action={
+            <Button
+              onClick={() => {
+                const card = document.getElementById("new-broadcast");
+                card?.scrollIntoView({ behavior: "smooth", block: "start" });
+                card?.querySelector<HTMLInputElement>("input, textarea")?.focus({ preventScroll: true });
+              }}
+            >
+              Write your first broadcast
+            </Button>
+          }
+        />
       ) : (
         <ul className="space-y-3">
           {broadcasts.data.map((b) => (
