@@ -27,7 +27,7 @@ export function ChartCard({
         <summary className="cursor-pointer text-xs font-medium text-ink-muted select-none hover:text-ink">
           Show as table
         </summary>
-        <div className="mt-3 overflow-x-auto">{table}</div>
+        <div className="scrollbar-thin mt-3 overflow-x-auto">{table}</div>
       </details>
     </section>
   );

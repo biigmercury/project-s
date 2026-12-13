@@ -125,7 +125,7 @@ export function ImportView() {
               <Count label="Already there" value={p.duplicates} />
               <Count label="Not valid" value={p.invalid} tone={p.invalid ? "bad" : undefined} />
             </div>
-            <div className="overflow-x-auto rounded-2xl border border-line">
+            <div className="scrollbar-thin overflow-x-auto rounded-2xl border border-line">
               <table className="w-full text-left text-sm">
                 <thead className="bg-surface-2 text-xs text-ink-muted">
                   <tr>

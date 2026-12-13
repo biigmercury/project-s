@@ -58,7 +58,7 @@ export function ConfirmDialog({
         event.preventDefault();
         if (!loading) onCancel();
       }}
-      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-card border border-line bg-surface-2 p-0 text-ink shadow-2xl"
+      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-card border border-line bg-surface-2 p-0 text-ink shadow-2xl"
     >
       <div className="space-y-5 p-6">
         <div className="space-y-2">

@@ -100,7 +100,7 @@ export function BillingView() {
           </SectionCard>
 
           <SectionCard title="By type of message">
-            <div className="overflow-x-auto">
+            <div className="scrollbar-thin overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead className="text-xs text-ink-muted">
                   <tr>

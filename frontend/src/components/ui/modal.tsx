@@ -53,12 +53,12 @@ export function Modal({
         if (!busy) onClose();
       }}
       className={cn(
-        "m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] rounded-card border border-line bg-surface-2 p-0 text-ink shadow-2xl",
+        "m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-hidden rounded-card border border-line bg-surface-2 p-0 text-ink shadow-2xl",
         size === "lg" ? "max-w-2xl" : "max-w-md",
       )}
     >
       {open ? (
-        <div className="flex max-h-[calc(100dvh-2rem)] flex-col">
+        <div className="flex max-h-[calc(100dvh-2rem-2px)] flex-col">
           <div className="flex items-start gap-3 px-6 pt-6 pb-3">
             <div className="min-w-0 flex-1 space-y-1">
               <h2 id={titleId} className="font-display text-lg font-medium">

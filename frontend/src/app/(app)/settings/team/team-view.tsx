@@ -34,9 +34,21 @@ const ROLE_SUMMARY: Record<string, string> = {
   STAFF: "Leads and follow-ups: take over chats, reply and update leads. No settings.",
 };
 
+/**
+ * Used when the backend has no /roles route yet (v1 API): members still load and
+ * can move between the built-in roles; custom roles wait for the backend.
+ */
+const BUILT_IN_ROLES: RoleDTO[] = [
+  { id: "OWNER", name: "Owner", role: "OWNER", builtIn: true, permissions: [], memberCount: 0 },
+  { id: "MANAGER", name: "Manager", role: "MANAGER", builtIn: true, permissions: [], memberCount: 0 },
+  { id: "STAFF", name: "Staff", role: "STAFF", builtIn: true, permissions: [], memberCount: 0 },
+];
+
 export function TeamView() {
   const members = useMembers();
   const roles = useRoles();
+  const rolesUnavailable = roles.isError;
+  const roleList = roles.data ?? (rolesUnavailable ? BUILT_IN_ROLES : undefined);
   const [inviting, setInviting] = useState(false);
   const [editingRole, setEditingRole] = useState<RoleDTO | "new" | null>(null);
 
@@ -52,7 +64,9 @@ export function TeamView() {
         title="Team members"
         description="Everyone sees all leads. Their role decides what they can do."
         action={
-          <Button variant="primary" size="sm" icon={<UserPlus className="size-4" aria-hidden />} onClick={() => setInviting(true)} disabled={!roles.data}>
+          <Button variant="primary" size="sm" icon={<UserPlus className="size-4" aria-hidden />} onClick={() => setInviting(true)} disabled={!roles.data}
+            title={rolesUnavailable ? "Invites need the latest backend update." : undefined}
+          >
             Invite someone
           </Button>
         }
@@ -63,19 +77,12 @@ export function TeamView() {
             <Skeleton className="h-14 w-full rounded-2xl" />
             <Skeleton className="h-14 w-full rounded-2xl" />
           </div>
-        ) : members.isError || roles.isError ? (
-          <ErrorState
-            title="Couldn't load your team"
-            error={members.error ?? roles.error}
-            onRetry={() => {
-              void members.refetch();
-              void roles.refetch();
-            }}
-          />
+        ) : members.isError ? (
+          <ErrorState title="Couldn't load your team" error={members.error} onRetry={() => void members.refetch()} />
         ) : (
           <ul className="divide-y divide-line">
             {members.data.map((m) => (
-              <MemberRow key={m.id} member={m} roles={roles.data} />
+              <MemberRow key={m.id} member={m} roles={roleList ?? BUILT_IN_ROLES} />
             ))}
           </ul>
         )}
@@ -85,7 +92,7 @@ export function TeamView() {
         title="Roles"
         description="Built-in roles can't be changed. Make a custom role for anything else, like HR or Accounts."
         action={
-          <Button size="sm" icon={<Plus className="size-4" aria-hidden />} onClick={() => setEditingRole("new")}>
+          <Button size="sm" icon={<Plus className="size-4" aria-hidden />} onClick={() => setEditingRole("new")} disabled={rolesUnavailable}>
             New custom role
           </Button>
         }
@@ -116,6 +123,10 @@ export function TeamView() {
               </li>
             ))}
           </ul>
+        ) : rolesUnavailable ? (
+          <p className="rounded-2xl bg-surface-2 px-4 py-3 text-sm text-ink-muted">
+            Custom roles and email invites aren&apos;t switched on for this workspace yet. They&apos;ll appear here once the latest backend update is live.
+          </p>
         ) : (
           <Skeleton className="h-24 w-full rounded-2xl" />
         )}
