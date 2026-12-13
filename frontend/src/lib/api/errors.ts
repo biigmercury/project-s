@@ -12,6 +12,7 @@ export type ApiErrorCode =
   | "VALIDATION_FAILED"
   | "RATE_LIMITED"
   | "NETWORK_ERROR"
+  | "TIMEOUT"
   | "SERVER_ERROR";
 
 export class ApiError extends Error {
@@ -77,6 +78,8 @@ export function describeError(error: unknown): string {
       return error.message || "Too many requests. Wait a moment and try again.";
     case "NETWORK_ERROR":
       return "Can't reach the server. Check your connection and try again.";
+    case "TIMEOUT":
+      return "The server took too long to answer. It may still be starting up. Try again in a moment.";
     case "VALIDATION_FAILED":
       return error.field?.message ?? error.message;
     case "CONFLICT":

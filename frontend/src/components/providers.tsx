@@ -5,6 +5,7 @@ import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from "@ta
 import { isApiError } from "@/lib/api/errors";
 import { queryKeys } from "@/lib/query-keys";
 import { Toaster } from "@/components/ui/toast";
+import { ServerWakeNotice } from "@/components/ui/server-wake-notice";
 // Loaded on every page so the browser's install event is caught early.
 import "@/lib/pwa/install-prompt";
 
@@ -29,6 +30,8 @@ function makeQueryClient() {
         retry: (failureCount, error) => {
           // Never retry auth/permission/not-found/validation errors.
           if (isApiError(error) && error.status >= 400 && error.status < 500) return false;
+          // Already waited 75 s: show "Try again" rather than waiting minutes more.
+          if (isApiError(error) && error.code === "TIMEOUT") return false;
           return failureCount < 2;
         },
       },
@@ -44,6 +47,7 @@ export function Providers({ children }: { children: ReactNode }) {
     <QueryClientProvider client={queryClient}>
       {children}
       <Toaster />
+      <ServerWakeNotice />
     </QueryClientProvider>
   );
 }

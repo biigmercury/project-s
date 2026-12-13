@@ -101,7 +101,7 @@ function RoleChip({ role }: { role: string }) {
   );
 }
 
-function AddBusinessModal({ onClose, onCreated }: { onClose: () => void; onCreated: (id: string) => void }) {
+export function AddBusinessModal({ onClose, onCreated }: { onClose: () => void; onCreated: (id: string) => void }) {
   const create = useCreateBusiness();
   const [name, setName] = useState("");
   const id = useId();

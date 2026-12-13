@@ -34,7 +34,8 @@ import { TakeoverBar } from "@/components/conversation/takeover-bar";
 import { Timeline } from "@/components/conversation/timeline";
 
 /** Fills the viewport below the 3.5rem header, minus <main> padding, so only the timeline scrolls. */
-const VIEW_HEIGHT = "h-[calc(100dvh-3.5rem-1.5rem)] md:h-[calc(100dvh-3.5rem-2rem)]";
+// Phones subtract the header; desktop has no header (the sidebar holds it), only main's padding.
+const VIEW_HEIGHT = "h-[calc(100dvh-3.5rem-1.5rem)] md:h-[calc(100dvh-2rem)]";
 
 export function ConversationView() {
   const params = useParams<{ conversationId: string }>();

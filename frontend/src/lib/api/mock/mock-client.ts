@@ -902,7 +902,16 @@ export const mockClient: ApiClient = {
     respond(() => {
       requireMember(businessId);
       const c = db.connections.find((x) => x.businessId === businessId)!;
-      return { status: c.status, phone: c.phone, connectedAt: c.connectedAt, lastError: c.lastError, qr: c.status === "WAITING_QR" ? fakeQr() : null };
+      const business = db.businesses.find((b) => b.id === businessId);
+      return {
+        status: c.status,
+        phone: c.phone,
+        connectedAt: c.connectedAt,
+        lastError: c.lastError,
+        qr: c.status === "WAITING_QR" ? fakeQr() : null,
+        profileName: c.status === "CONNECTED" ? (business?.name ?? null) : null,
+        profilePhotoUrl: null,
+      };
     }),
 
   whatsAppAction: (businessId, action) =>

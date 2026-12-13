@@ -88,7 +88,7 @@ export function UserMenu({
 }
 
 /** Light is the default; dark is a per-browser preference. */
-function ThemeSwitch() {
+export function ThemeSwitch() {
   const theme = useTheme();
   const dark = theme === "dark";
   return (

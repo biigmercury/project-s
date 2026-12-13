@@ -249,6 +249,19 @@
   }
 }
 
+/*
+ * The selected nav item: a lime "lens" with a light top edge, so it reads as a
+ * raised glass pill sitting in the frosted sidebar or tab bar.
+ */
+@utility glass-lens {
+  background: linear-gradient(180deg, color-mix(in oklab, var(--color-lime) 80%, white) 0%, var(--color-lime) 55%);
+  color: var(--color-on-lime);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.7),
+    inset 0 -1px 0 rgb(0 0 0 / 0.08),
+    0 8px 20px -8px color-mix(in oklab, var(--color-lime-strong) 80%, transparent);
+}
+
 @utility glass-dark {
   background: var(--field-bg);
   border: 1px solid var(--field-border);

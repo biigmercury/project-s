@@ -9,6 +9,7 @@ const SHORTCUTS: { keys: string[]; what: string; where: string }[] = [
   { keys: ["j", "k"], what: "Next / previous lead", where: "Leads" },
   { keys: ["Enter"], what: "Open the selected lead", where: "Leads" },
   { keys: ["t"], what: "Take over the chat", where: "A conversation" },
+  { keys: ["["], what: "Collapse or open the sidebar", where: "Anywhere" },
   { keys: ["?"], what: "Show these shortcuts", where: "Anywhere" },
 ];
 

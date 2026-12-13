@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Bell, Ellipsis, X } from "lucide-react";
+import { Ellipsis, X } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { isActivePath, type NavItem } from "./nav-items";
+import { NavBadge } from "./nav-badge";
+import { isActivePath, NOTIFICATIONS_ITEM, type NavItem } from "./nav-items";
 
 /** Phone bar overflow: the destinations that don't fit, in a bottom sheet. */
 export function MoreMenu({ items, pathname }: { items: NavItem[]; pathname: string }) {
@@ -20,20 +21,22 @@ export function MoreMenu({ items, pathname }: { items: NavItem[]; pathname: stri
   }, [open]);
 
 
+  // Rendered as the bar's last <li>; grows like any active tab when a page inside it is open.
   return (
-    <>
+    <li className={cn("flex min-w-0", active ? "flex-[2.2]" : "flex-1")}>
       <button
         type="button"
         aria-haspopup="dialog"
         aria-expanded={open}
+        aria-label={active ? undefined : "More"}
         onClick={() => setOpen(true)}
         className={cn(
-          "relative flex h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-full px-1 text-[11px] font-medium tracking-tight whitespace-nowrap transition-colors",
-          active ? "bg-lime text-on-lime shadow-sm" : "text-ink-muted hover:bg-surface-3/70 hover:text-ink",
+          "relative flex h-12 min-w-0 flex-1 items-center justify-center gap-3 rounded-full px-2 text-[13px] font-semibold whitespace-nowrap transition-all duration-300 ease-out",
+          active ? "glass-lens" : "text-ink-muted hover:bg-surface-3/70 hover:text-ink",
         )}
       >
-        <Ellipsis className="size-5" aria-hidden />
-        More
+        <Ellipsis className="size-5 shrink-0" aria-hidden />
+        {active ? <span className="truncate">More</span> : null}
       </button>
       <dialog
         ref={ref}
@@ -50,7 +53,7 @@ export function MoreMenu({ items, pathname }: { items: NavItem[]; pathname: stri
             </button>
           </div>
           <ul className="grid grid-cols-3 gap-1">
-            {[...items, { href: "/notifications", label: "Notifications", icon: Bell } as NavItem].map((item) => {
+            {[...items, NOTIFICATIONS_ITEM].map((item) => {
               const Icon = item.icon;
               const on = isActivePath(pathname, item.href);
               return (
@@ -61,10 +64,13 @@ export function MoreMenu({ items, pathname }: { items: NavItem[]; pathname: stri
                     onClick={() => setOpen(false)}
                     className={cn(
                       "flex h-20 flex-col items-center justify-center gap-1.5 rounded-2xl text-xs font-medium",
-                      on ? "bg-lime text-on-lime" : "text-ink-muted hover:bg-surface-3/70 hover:text-ink",
+                      on ? "glass-lens" : "text-ink-muted hover:bg-surface-3/70 hover:text-ink",
                     )}
                   >
-                    <Icon className="size-5" aria-hidden />
+                    <span className="relative">
+                      <Icon className="size-5" aria-hidden />
+                      <NavBadge item={item} className="absolute -top-2 -right-3" />
+                    </span>
                     {item.label}
                   </Link>
                 </li>
@@ -73,6 +79,6 @@ export function MoreMenu({ items, pathname }: { items: NavItem[]; pathname: stri
           </ul>
         </div>
       </dialog>
-    </>
+    </li>
   );
 }

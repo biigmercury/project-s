@@ -288,6 +288,9 @@ export interface WhatsAppConnection {
   lastError: string | null;
   /** PNG data URL to scan while status is WAITING_QR; refreshes about every 20 seconds. */
   qr: string | null;
+  /** v2, optional: the WhatsApp profile of the connected number (name and photo URL), for the sidebar. */
+  profileName?: string | null;
+  profilePhotoUrl?: string | null;
 }
 
 export type StatsPeriod = "today" | "7d" | "30d";

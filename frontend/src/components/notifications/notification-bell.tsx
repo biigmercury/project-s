@@ -96,7 +96,11 @@ export function NotificationBell() {
       </button>
 
       {open ? (
-        <div id={panelId} className="glass-menu absolute top-full right-0 z-40 mt-2 w-[min(22rem,calc(100vw-2rem))] rounded-card p-2">
+        // Phones: full width under the header (the bell isn't at the screen edge, so anchoring to it spilled off the left).
+        <div
+          id={panelId}
+          className="glass-menu fixed inset-x-3 top-16 z-40 rounded-card p-2 sm:absolute sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-[22rem]"
+        >
           <div className="flex items-center justify-between px-2 py-1.5">
             <h2 className="text-sm font-medium">Notifications</h2>
             {unread ? (

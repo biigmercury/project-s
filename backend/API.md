@@ -315,6 +315,8 @@ Broadcast: `{ id, name, text, templateName, listId, listName, state, scheduledAt
 
 `category`: `AUTO_REPLY`, `STAFF_REPLY` (both free inside the 24-hour window), `FOLLOW_UP` (utility template), `BROADCAST` (marketing template), `TEMPLATE` (other templates). `limitAction` is `WARN` or `BLOCK`: **still to confirm with the founder**. Send a `SPEND_LIMIT` notification to Owner and Managers at 80% and 100%. Replies to customers never stop because of the limit.
 
+**Connection profile (optional).** `GET /whatsapp` may add `profileName` and `profilePhotoUrl`: the WhatsApp profile of the connected number (Baileys: the account's push name and `profilePictureUrl`). The desktop sidebar shows them at the top; without them it uses the business name and initials.
+
 ## WhatsApp numbers
 
 Needs `connection:manage`.

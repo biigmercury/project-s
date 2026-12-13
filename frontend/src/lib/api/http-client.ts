@@ -13,11 +13,20 @@ interface ErrorBody {
   error?: { code?: string; message?: string };
 }
 
+/**
+ * Long enough for the free Render plan to wake up from sleep (30–60 s), short
+ * enough that a hung request ends in "Try again" instead of an endless skeleton.
+ */
+const REQUEST_TIMEOUT_MS = 75_000;
+
 async function send(path: string, init?: RequestInit): Promise<Response> {
   let response: Response;
+  const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+  const signal = init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
       ...init,
+      signal,
       credentials: "include",
       headers: {
         Accept: "application/json",
@@ -25,7 +34,9 @@ async function send(path: string, init?: RequestInit): Promise<Response> {
         ...init?.headers,
       },
     });
-  } catch {
+  } catch (error) {
+    if (timeout.aborted) throw new ApiError(0, "TIMEOUT", "Request timed out");
+    if (init?.signal?.aborted) throw error; // the caller cancelled (e.g. React Query): pass it through
     throw new ApiError(0, "NETWORK_ERROR", "Network request failed");
   }
   if (!response.ok) {

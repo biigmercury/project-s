@@ -49,7 +49,7 @@ export function MockDevPanel() {
   }
 
   return (
-    <div className="fixed bottom-24 left-4 z-40 md:bottom-5 md:left-4">
+    <div className="fixed bottom-24 left-4 z-40 md:right-5 md:bottom-5 md:left-auto">
       {open ? (
         <div
           role="dialog"
