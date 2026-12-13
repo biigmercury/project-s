@@ -22,12 +22,11 @@ import { NotificationBell, NotificationPinger } from "@/components/notifications
 import { KeyboardShortcuts } from "@/components/shell/keyboard-shortcuts";
 import { registerServiceWorker } from "@/lib/pwa/push";
 import { BrandMark } from "./brand-mark";
-import { NavBadge } from "./nav-badge";
 import { Sidebar, SIDEBAR_WIDTH } from "./sidebar";
 import { useSidebarCollapsed } from "./use-sidebar-collapsed";
 import { ShellSkeleton } from "./shell-skeleton";
-import { isActivePath, MOBILE_BAR_SLOTS, NAV_ITEMS, type NavItem } from "./nav-items";
-import { MoreMenu } from "./more-menu";
+import { MOBILE_BAR_SLOTS, NAV_ITEMS } from "./nav-items";
+import { GlassTabBar } from "./glass-tab-bar";
 import { SignOutButton, UserMenu } from "./user-menu";
 import { WorkspaceSwitcher } from "./workspace-switcher";
 
@@ -159,25 +158,17 @@ function ShellLayout({ children }: { children: ReactNode }) {
         )}
       </main>
 
-      {/* Phones: floating glass tab bar. Icons only; the current page also shows its name. */}
+      {/* Phones: liquid-glass tab bar with a notch under the current tab. */}
       {hideBottomNav ? null : (
         <nav
           aria-label="Main"
-          className="fixed inset-x-0 bottom-0 z-30 flex justify-center px-3 pb-[max(1rem,env(safe-area-inset-bottom))] md:hidden"
+          className="fixed inset-x-0 bottom-0 z-30 flex justify-center px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:hidden"
         >
-          <ul className="glass flex w-full max-w-sm items-center gap-1 rounded-full p-1.5">
-            {(items.length > MOBILE_BAR_SLOTS ? items.slice(0, MOBILE_BAR_SLOTS - 1) : items).map((item) => {
-              const active = isActivePath(pathname, item.href);
-              return (
-                <li key={item.href} className={cn("flex min-w-0", active ? "flex-[2.2]" : "flex-1")}>
-                  <BottomLink item={item} active={active} />
-                </li>
-              );
-            })}
-            {items.length > MOBILE_BAR_SLOTS ? (
-              <MoreMenu items={items.slice(MOBILE_BAR_SLOTS - 1)} pathname={pathname} />
-            ) : null}
-          </ul>
+          <GlassTabBar
+            items={items.length > MOBILE_BAR_SLOTS ? items.slice(0, MOBILE_BAR_SLOTS - 1) : items}
+            overflow={items.length > MOBILE_BAR_SLOTS ? items.slice(MOBILE_BAR_SLOTS - 1) : []}
+            pathname={pathname}
+          />
         </nav>
       )}
 
@@ -196,25 +187,4 @@ function RedirectToSignIn() {
     router.replace(signInHref(`${pathname}${search}`));
   }, [router]);
   return null;
-}
-
-function BottomLink({ item, active }: { item: NavItem; active: boolean }) {
-  const Icon = item.icon;
-  return (
-    <Link
-      href={item.href}
-      aria-current={active ? "page" : undefined}
-      aria-label={active ? undefined : item.label}
-      className={cn(
-        "relative flex h-12 min-w-0 flex-1 items-center justify-center gap-3 rounded-full px-2 text-[13px] font-semibold whitespace-nowrap transition-all duration-300 ease-out",
-        active ? "glass-lens" : "text-ink-muted hover:bg-surface-3/70 hover:text-ink",
-      )}
-    >
-      <span className="relative shrink-0">
-        <Icon className="size-5" aria-hidden />
-        <NavBadge item={item} className="absolute -top-2 -right-3" />
-      </span>
-      {active ? <span className="truncate">{item.label}</span> : null}
-    </Link>
-  );
 }

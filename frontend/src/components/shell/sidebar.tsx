@@ -20,7 +20,7 @@ import { useSidebarCollapsed } from "./use-sidebar-collapsed";
 import { AddBusinessModal } from "./workspace-switcher";
 
 /** Widths shared with <main>'s left padding (see app-shell). */
-export const SIDEBAR_WIDTH = { open: "16.5rem", collapsed: "4.75rem" } as const;
+export const SIDEBAR_WIDTH = { open: "16.5rem", collapsed: "3.75rem" } as const;
 
 const SECTIONS: { key: NonNullable<NavItem["section"]>; label: string }[] = [
   { key: "main", label: "Work" },
@@ -40,8 +40,8 @@ export function Sidebar({ items, pathname }: { items: NavItem[]; pathname: strin
   return (
     <aside
       aria-label="Sidebar"
-      style={{ width: collapsed ? SIDEBAR_WIDTH.collapsed : SIDEBAR_WIDTH.open }}
-      className="glass fixed top-4 bottom-4 left-4 z-30 hidden flex-col rounded-[2rem] p-2.5 transition-[width] duration-300 ease-out md:flex"
+      style={{ width: collapsed ? SIDEBAR_WIDTH.collapsed : SIDEBAR_WIDTH.open, padding: collapsed ? "0.5rem 0.375rem" : "0.625rem" }}
+      className="glass-liquid fixed top-4 bottom-4 left-4 z-30 hidden flex-col rounded-[2rem] transition-[width,padding] duration-300 ease-out md:flex"
     >
       <button
         type="button"
@@ -49,7 +49,7 @@ export function Sidebar({ items, pathname }: { items: NavItem[]; pathname: strin
         aria-label={collapsed ? "Open sidebar" : "Collapse sidebar"}
         aria-keyshortcuts="["
         title={collapsed ? "Open sidebar ([)" : "Collapse sidebar ([)"}
-        className="absolute top-8 -right-3.5 z-10 flex size-7 items-center justify-center rounded-full border border-line-strong bg-surface text-ink shadow-md transition hover:scale-105"
+        className="absolute top-7 -right-3.5 z-10 flex size-7 items-center justify-center rounded-full border border-line-strong bg-surface text-ink shadow-md transition hover:scale-105"
       >
         {collapsed ? <ChevronRight className="size-4" aria-hidden /> : <ChevronLeft className="size-4" aria-hidden />}
       </button>
@@ -71,7 +71,7 @@ export function Sidebar({ items, pathname }: { items: NavItem[]; pathname: strin
           return (
             <div key={section.key}>
               {collapsed ? (
-                <span aria-hidden className="mx-auto mb-2 block h-px w-6 bg-line-strong" />
+                <span aria-hidden className="mx-auto mb-2 block h-px w-5 bg-line-strong" />
               ) : (
                 <p className="mb-1.5 px-3 text-[11px] font-medium tracking-[0.12em] text-ink-subtle uppercase">{section.label}</p>
               )}
@@ -101,12 +101,12 @@ function SidebarLink({ item, active, collapsed }: { item: NavItem; active: boole
       aria-label={collapsed ? item.label : undefined}
       title={collapsed ? item.label : undefined}
       className={cn(
-        "group relative flex h-11 items-center gap-3 rounded-full text-sm font-medium transition-colors",
-        collapsed ? "mx-auto w-11 justify-center" : "px-3",
+        "group relative flex items-center gap-3 rounded-full text-sm font-medium transition-colors",
+        collapsed ? "mx-auto size-10 justify-center" : "h-11 px-3",
         active ? "glass-lens" : "text-ink-muted hover:bg-surface-3/70 hover:text-ink",
       )}
     >
-      <Icon className="size-[1.15rem] shrink-0" aria-hidden />
+      <Icon className="size-[1.1rem] shrink-0" aria-hidden />
       {collapsed ? (
         <>
           <Tooltip>{item.label}</Tooltip>
@@ -166,7 +166,7 @@ function BusinessProfile({ collapsed }: { collapsed: boolean }) {
 
   const avatar = (
     <span className="relative shrink-0">
-      <Avatar name={name} src={wa.data?.profilePhotoUrl ?? undefined} seed={businessId} />
+      <Avatar name={name} src={wa.data?.profilePhotoUrl ?? undefined} seed={businessId} size={collapsed ? "sm" : "md"} />
       {wa.data ? (
         <span
           aria-hidden
@@ -196,7 +196,7 @@ function BusinessProfile({ collapsed }: { collapsed: boolean }) {
           onClick={() => setOpen((v) => !v)}
           className={cn(
             "group relative flex w-full items-center gap-3 rounded-[1.4rem] text-left transition-colors hover:bg-surface-3/70",
-            collapsed ? "justify-center p-1" : "p-2",
+            collapsed ? "justify-center p-0.5" : "p-2",
             open && "bg-surface-3/70",
           )}
         >
@@ -211,7 +211,7 @@ function BusinessProfile({ collapsed }: { collapsed: boolean }) {
           )}
         </button>
       ) : (
-        <div className={cn("flex items-center gap-3", collapsed ? "justify-center p-1" : "p-2")} aria-label={[businessName, statusLabel].filter(Boolean).join(". ")}>
+        <div className={cn("flex items-center gap-3", collapsed ? "justify-center p-0.5" : "p-2")} aria-label={[businessName, statusLabel].filter(Boolean).join(". ")}>
           {avatar}
           {collapsed ? null : (
             <>
@@ -310,7 +310,7 @@ function SidebarFooter({ collapsed }: { collapsed: boolean }) {
     signOut.mutate(undefined, { onError: () => toast({ text: "Couldn't sign out. Try again.", tone: "error" }) });
 
   return (
-    <div className="mt-3 space-y-2 border-t border-line pt-3">
+    <div className={cn("mt-3 space-y-2 border-t border-line pt-3", collapsed && "mx-1.5 space-y-1.5 border-t-0 pt-0")}>
       <button
         type="button"
         role="switch"
@@ -319,7 +319,7 @@ function SidebarFooter({ collapsed }: { collapsed: boolean }) {
         onClick={() => setTheme(dark ? "light" : "dark")}
         className={cn(
           "group relative flex h-10 items-center gap-3 rounded-full text-sm text-ink-muted transition-colors hover:bg-surface-3/70 hover:text-ink",
-          collapsed ? "mx-auto w-11 justify-center" : "w-full px-3",
+          collapsed ? "mx-auto w-10 justify-center" : "w-full px-3",
         )}
       >
         <Moon className="size-[1.15rem] shrink-0" aria-hidden />
@@ -335,7 +335,7 @@ function SidebarFooter({ collapsed }: { collapsed: boolean }) {
         )}
       </button>
 
-      <div className={cn("flex items-center gap-3 rounded-[1.4rem] bg-surface-3/50", collapsed ? "flex-col p-1.5" : "p-2")}>
+      <div className={cn("flex items-center rounded-[1.4rem]", collapsed ? "flex-col gap-1.5" : "gap-3 bg-surface-3/50 p-2")}>
         <Avatar name={user.name} seed={user.id} size="sm" />
         {collapsed ? null : (
           <span className="min-w-0 flex-1">
@@ -349,7 +349,7 @@ function SidebarFooter({ collapsed }: { collapsed: boolean }) {
           disabled={signOut.isPending}
           aria-label="Sign out"
           title="Sign out"
-          className="group relative flex size-9 shrink-0 items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-danger-soft hover:text-danger-text disabled:opacity-50"
+          className="group relative flex size-10 shrink-0 items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-danger-soft hover:text-danger-text disabled:opacity-50"
         >
           <LogOut className="size-4" aria-hidden />
           {collapsed ? <Tooltip>Sign out</Tooltip> : null}
