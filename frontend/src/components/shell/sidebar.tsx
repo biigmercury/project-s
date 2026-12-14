@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, ChevronLeft, ChevronRight, ChevronsUpDown, Compass, LogOut, Moon, Plus } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, Compass, LogOut, Moon, Plus } from "lucide-react";
 import type { BusinessMembership } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
 import { formatPhone } from "@/lib/format";
@@ -37,6 +37,8 @@ export function Sidebar({ items, pathname }: { items: NavItem[]; pathname: strin
   const [collapsed, setCollapsed] = useSidebarCollapsed();
   useShortcut("[", () => setCollapsed(!collapsed));
   const all = [...items, NOTIFICATIONS_ITEM];
+  const navRef = useRef<HTMLElement>(null);
+  const moreBelow = useMoreBelow(navRef, collapsed);
 
   return (
     <aside
@@ -57,36 +59,60 @@ export function Sidebar({ items, pathname }: { items: NavItem[]; pathname: strin
 
       <BusinessProfile collapsed={collapsed} />
 
-      <nav
-        aria-label="Main"
-        // Collapsed: overflow stays visible so the hover labels can stick out, except on
-        // short windows, where the icons scroll instead (labels fall back to `title`).
-        className={cn(
-          "mt-3 min-h-0 flex-1 space-y-4",
-          collapsed ? "overflow-visible [@media(max-height:780px)]:overflow-y-auto" : "-mx-1 overflow-y-auto px-1",
-        )}
-      >
-        {SECTIONS.map((section) => {
-          const sectionItems = all.filter((i) => (i.section ?? "main") === section.key);
-          if (!sectionItems.length) return null;
-          return (
-            <div key={section.key}>
-              {collapsed ? (
-                <span aria-hidden className="mx-auto mb-2 block h-px w-5 bg-line-strong" />
-              ) : (
-                <p className="mb-1.5 px-3 text-[11px] font-medium tracking-[0.12em] text-ink-subtle uppercase">{section.label}</p>
-              )}
-              <ul className="space-y-1">
-                {sectionItems.map((item) => (
-                  <li key={item.href}>
-                    <SidebarLink item={item} active={isActivePath(pathname, item.href)} collapsed={collapsed} />
-                  </li>
-                ))}
-              </ul>
-            </div>
-          );
-        })}
-      </nav>
+      <div className="relative mt-3 flex min-h-0 flex-1 flex-col">
+        <nav
+          ref={navRef}
+          aria-label="Main"
+          // Collapsed: overflow stays visible so the hover labels can stick out, except on
+          // short windows, where the icons scroll instead (labels fall back to `title`).
+          className={cn(
+            "min-h-0 flex-1 space-y-4",
+            collapsed ? "overflow-visible [@media(max-height:780px)]:overflow-y-auto" : "-mx-1 overflow-y-auto px-1",
+          )}
+        >
+          {SECTIONS.map((section) => {
+            const sectionItems = all.filter((i) => (i.section ?? "main") === section.key);
+            if (!sectionItems.length) return null;
+            return (
+              <div key={section.key}>
+                {collapsed ? (
+                  <span aria-hidden className="mx-auto mb-2 block h-px w-5 bg-line-strong" />
+                ) : (
+                  <p className="mb-1.5 px-3 text-[11px] font-medium tracking-[0.12em] text-ink-subtle uppercase">{section.label}</p>
+                )}
+                <ul className="space-y-1">
+                  {sectionItems.map((item) => (
+                    <li key={item.href}>
+                      <SidebarLink item={item} active={isActivePath(pathname, item.href)} collapsed={collapsed} />
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
+        </nav>
+        {/* More pages below the fold: a fade and a small arrow that scrolls down. */}
+        <div
+          aria-hidden
+          className={cn(
+            "pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-[var(--liquid-bottom)] to-transparent transition-opacity duration-200",
+            moreBelow ? "opacity-100" : "opacity-0",
+          )}
+        />
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-label="Scroll for more pages"
+          onClick={() => navRef.current?.scrollBy({ top: navRef.current.clientHeight * 0.6, behavior: "smooth" })}
+          className={cn(
+            // Sits on the divider line between the pages and the footer.
+            "absolute top-full left-1/2 z-10 mt-3 flex size-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-line bg-surface text-ink-muted shadow-md transition-[opacity,color] duration-200 hover:text-ink",
+            moreBelow ? "opacity-100" : "pointer-events-none opacity-0",
+          )}
+        >
+          <ChevronDown className="size-3.5 motion-safe:animate-nudge" aria-hidden />
+        </button>
+      </div>
 
       <SidebarFooter collapsed={collapsed} />
     </aside>
@@ -300,6 +326,29 @@ function ProfileText({ name, subtitle }: { name: string; subtitle: string }) {
       <span className="block truncate text-xs text-ink-muted">{subtitle}</span>
     </span>
   );
+}
+
+/** True while the nav has pages scrolled out of view below. */
+function useMoreBelow(ref: React.RefObject<HTMLElement | null>, collapsed: boolean): boolean {
+  const [below, setBelow] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const check = () => {
+      const scrolls = getComputedStyle(el).overflowY !== "visible";
+      setBelow(scrolls && el.scrollHeight - el.scrollTop - el.clientHeight > 8);
+    };
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    el.addEventListener("scroll", check, { passive: true });
+    window.addEventListener("resize", check);
+    return () => {
+      ro.disconnect();
+      el.removeEventListener("scroll", check);
+      window.removeEventListener("resize", check);
+    };
+  }, [ref, collapsed]);
+  return below;
 }
 
 /** Dark mode, the signed-in person, and sign out. */

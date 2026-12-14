@@ -51,6 +51,18 @@
   --font-display: "Poppins", ui-sans-serif, system-ui, sans-serif;
 
   --animate-pulse-dot: pulse-dot 1.6s ease-in-out infinite;
+  --animate-nudge: nudge 1.6s ease-in-out infinite;
+
+  /* "More below": a small arrow drifting down and back. */
+  @keyframes nudge {
+    0%,
+    100% {
+      transform: translateY(-1px);
+    }
+    50% {
+      transform: translateY(2px);
+    }
+  }
 
   @keyframes pulse-dot {
     0%,
