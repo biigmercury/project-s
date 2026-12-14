@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, ChevronLeft, ChevronRight, ChevronsUpDown, LogOut, Moon, Plus } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, ChevronsUpDown, Compass, LogOut, Moon, Plus } from "lucide-react";
 import type { BusinessMembership } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
 import { formatPhone } from "@/lib/format";
@@ -18,6 +18,7 @@ import { NavBadge } from "./nav-badge";
 import { isActivePath, NOTIFICATIONS_ITEM, type NavItem } from "./nav-items";
 import { useSidebarCollapsed } from "./use-sidebar-collapsed";
 import { AddBusinessModal } from "./workspace-switcher";
+import { useReplayTour } from "@/components/onboarding/use-replay-tour";
 
 /** Widths shared with <main>'s left padding (see app-shell). */
 export const SIDEBAR_WIDTH = { open: "16.5rem", collapsed: "3.75rem" } as const;
@@ -97,6 +98,7 @@ function SidebarLink({ item, active, collapsed }: { item: NavItem; active: boole
   return (
     <Link
       href={item.href}
+      data-tour={item.href}
       aria-current={active ? "page" : undefined}
       aria-label={collapsed ? item.label : undefined}
       title={collapsed ? item.label : undefined}
@@ -305,12 +307,25 @@ function SidebarFooter({ collapsed }: { collapsed: boolean }) {
   const user = useCurrentUser();
   const signOut = useSignOut();
   const dark = useTheme() === "dark";
+  const replayTour = useReplayTour();
 
   const logout = () =>
     signOut.mutate(undefined, { onError: () => toast({ text: "Couldn't sign out. Try again.", tone: "error" }) });
 
   return (
     <div className={cn("mt-3 space-y-2 border-t border-line pt-3", collapsed && "mx-1.5 space-y-1.5 border-t-0 pt-0")}>
+      <button
+        type="button"
+        onClick={replayTour}
+        aria-label={collapsed ? "Take the tour" : undefined}
+        className={cn(
+          "group relative flex h-10 items-center gap-3 rounded-full text-sm text-ink-muted transition-colors hover:bg-surface-3/70 hover:text-ink",
+          collapsed ? "mx-auto w-10 justify-center" : "w-full px-3",
+        )}
+      >
+        <Compass className="size-[1.15rem] shrink-0" aria-hidden />
+        {collapsed ? <Tooltip>Take the tour</Tooltip> : <span className="flex-1 text-left">Take the tour</span>}
+      </button>
       <button
         type="button"
         role="switch"

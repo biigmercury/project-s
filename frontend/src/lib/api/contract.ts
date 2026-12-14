@@ -149,6 +149,8 @@ export interface ApiClient {
   /** 401 when nobody is signed in. */
   getSession(): Promise<SessionDTO>;
   updateProfile(input: { name: string }): Promise<SessionDTO>;
+  /** PATCH /auth/me { tourCompleted: true }: the welcome tour won't show again on any device. */
+  completeTour(): Promise<SessionDTO>;
   changePassword(input: { currentPassword: string; newPassword: string }): Promise<void>;
   /** 202: emails a 6-digit code. 409 when the email already has an account. */
   signUp(input: SignUpInput): Promise<void>;

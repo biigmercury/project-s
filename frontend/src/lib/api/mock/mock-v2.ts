@@ -278,7 +278,7 @@ export function createV2Methods(ctx: MockContext): Pick<ApiClient, V2Keys> {
   const forbidden = (message: string) => new ApiError(403, "FORBIDDEN", message);
 
   const createUserAndBusiness = (input: { name: string; email: string; password: string; businessName: string }) => {
-    const user: MockUser = { id: newId("usr"), name: input.name, email: input.email, password: input.password };
+    const user: MockUser = { id: newId("usr"), name: input.name, email: input.email, password: input.password, tourCompletedAt: null };
     db().users.push(user);
     const business = addBusiness(user.id, input.businessName);
     return { user, business };
@@ -583,7 +583,7 @@ export function createV2Methods(ctx: MockContext): Pick<ApiClient, V2Keys> {
           throw conflict("This person is already in the team");
         }
         if (!user) {
-          user = { id: newId("usr"), name: "", email: clean, password: "" };
+          user = { id: newId("usr"), name: "", email: clean, password: "", tourCompletedAt: null };
           db().users.push(user);
         }
         const row: MembershipRow = { userId: user.id, businessId, ...role, invited: true, createdAt: nowIso() };

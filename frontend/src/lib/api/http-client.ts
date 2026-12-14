@@ -107,6 +107,7 @@ export const httpClient: ApiClient = {
   logout: () => request("/auth/logout", json("POST")),
   getSession: () => request("/auth/me"),
   updateProfile: (input) => request("/auth/me", json("PATCH", input)),
+  completeTour: () => request("/auth/me", json("PATCH", { tourCompleted: true })),
   changePassword: (input) => request("/auth/change-password", json("POST", input)),
   signUp: (input) => request("/auth/signup", json("POST", input)),
   verifyEmail: (input) => request("/auth/verify-email", json("POST", input)),

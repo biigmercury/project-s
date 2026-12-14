@@ -24,6 +24,8 @@ export interface MockUser {
   email: string;
   /** Mock only: every demo account uses DEMO_PASSWORD. */
   password: string;
+  /** Seeded demo accounts have seen the tour; new sign-ups and invitees start at null. */
+  tourCompletedAt?: string | null;
 }
 
 export const DEMO_PASSWORD = "skillboost1";

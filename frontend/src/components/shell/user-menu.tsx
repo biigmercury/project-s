@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { ChevronDown, LogOut, Moon } from "lucide-react";
+import { ChevronDown, Compass, LogOut, Moon } from "lucide-react";
+import { useReplayTour } from "@/components/onboarding/use-replay-tour";
 import { describeError } from "@/lib/api/errors";
 import { setTheme, useTheme } from "@/lib/theme";
 import type { CurrentUser } from "@/lib/api/types";
@@ -80,10 +81,28 @@ export function UserMenu({
             {roleName} in <span className="text-ink">{businessName}</span>
           </p>
           <ThemeSwitch />
+          <ReplayTourButton onDone={() => setOpen(false)} />
           <SignOutButton className="w-full" />
         </div>
       ) : null}
     </div>
+  );
+}
+
+function ReplayTourButton({ onDone }: { onDone: () => void }) {
+  const replay = useReplayTour();
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        onDone();
+        replay();
+      }}
+      className="flex w-full items-center gap-3 rounded-full px-3 py-2 text-sm text-ink-muted transition-colors hover:bg-surface-3 hover:text-ink"
+    >
+      <Compass className="size-4" aria-hidden />
+      Take the tour
+    </button>
   );
 }
 

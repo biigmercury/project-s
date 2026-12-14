@@ -27,6 +27,7 @@ import { useSidebarCollapsed } from "./use-sidebar-collapsed";
 import { ShellSkeleton } from "./shell-skeleton";
 import { NAV_ITEMS, splitForMobile } from "./nav-items";
 import { GlassTabBar } from "./glass-tab-bar";
+import { ProductTour } from "@/components/onboarding/product-tour";
 import { SignOutButton, UserMenu } from "./user-menu";
 import { WorkspaceSwitcher } from "./workspace-switcher";
 
@@ -170,6 +171,7 @@ function ShellLayout({ children }: { children: ReactNode }) {
         </nav>
       )}
 
+      <ProductTour bar={bar} more={more} />
       <NotificationPinger />
       <KeyboardShortcuts />
       {API_MODE === "mock" ? <MockDevPanel /> : null}

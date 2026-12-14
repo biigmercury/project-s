@@ -36,6 +36,15 @@ export function useUpdateProfile() {
   });
 }
 
+/** Marks the welcome tour as seen on the account, so no device shows it again. */
+export function useCompleteTour() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.completeTour(),
+    onSuccess: (session) => queryClient.setQueryData(queryKeys.session, session),
+  });
+}
+
 /** Signs out your other sessions; this one keeps working. */
 export function useChangePassword() {
   return useMutation({

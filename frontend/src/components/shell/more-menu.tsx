@@ -52,6 +52,7 @@ export function MoreSheet({
               <li key={item.href}>
                 <Link
                   href={item.href}
+                  data-tour={item.href}
                   aria-current={on ? "page" : undefined}
                   onClick={onClose}
                   className={cn(

@@ -62,6 +62,12 @@ export interface UserRef {
 
 export interface CurrentUser extends UserRef {
   email: string;
+  /**
+   * When they finished or skipped the welcome tour. null = not yet, so the tour
+   * shows once (new sign-ups and people who join through an invite). Missing
+   * (an older backend) counts as done, so the tour never nags.
+   */
+  tourCompletedAt?: string | null;
 }
 
 export interface BusinessMembership {

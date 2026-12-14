@@ -173,6 +173,14 @@ Not under `/businesses`.
 | GET | `/auth/google?returnTo=/path` | | Redirects to Google. On return, sets the session cookie and redirects to the frontend `returnTo` (only same-site paths). On failure redirect to `/sign-in?error=google` |
 | GET | `/invites/:token` | | `{ email, businessName, roleName, invitedBy, hasAccount }`. 404 when used or expired (7 days) |
 | POST | `/invites/:token/accept` | `{ name?, password? }` (only when `hasAccount` is false) | Session; adds the membership |
+| PATCH | `/auth/me` | `{ tourCompleted: true }` | Session. Sets `user.tourCompletedAt` to now (once; later calls keep the first time) |
+
+**Welcome tour.** `user` in every session response (login, `/auth/me`, verify-email, invite accept) adds `tourCompletedAt: string | null`. The frontend shows a one-time tour while it is `null` and calls the PATCH above when the person finishes or skips it, so it never shows again on any device.
+
+- Schema: `tourCompletedAt DateTime?` on `User`.
+- New accounts (sign-up, Google, invite with no account yet) start at `null`, so invited team members see the tour too.
+- Migration: set it to `now()` for existing users, so current accounts don't suddenly get the tour.
+- It's per account, not per business: someone who already has an account and joins a second business doesn't see it again.
 
 ## Team, invites and roles
 

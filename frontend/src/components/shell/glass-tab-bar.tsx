@@ -7,6 +7,7 @@ import { cn } from "@/lib/cn";
 import { NavBadge } from "./nav-badge";
 import { isActivePath, NOTIFICATIONS_ITEM, type NavItem } from "./nav-items";
 import { MoreSheet } from "./more-menu";
+import { useTourWantsMoreSheet } from "@/components/onboarding/product-tour";
 
 /** Bar geometry (px). The active icon floats in a notch cut into the top edge. */
 const H = 68; // bar height
@@ -108,6 +109,8 @@ export function GlassTabBar({ items, overflow, pathname }: { items: NavItem[]; o
   const wrapRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const [moreOpen, setMoreOpen] = useState(false);
+  // The welcome tour opens the sheet to point at pages inside it.
+  const tourSheet = useTourWantsMoreSheet();
 
   useEffect(() => {
     const el = wrapRef.current;
@@ -191,6 +194,7 @@ export function GlassTabBar({ items, overflow, pathname }: { items: NavItem[]; o
                 />
                 <span
                   aria-hidden
+                  data-tour={active.item?.href}
                   className="glass-lens pointer-events-none absolute flex items-center justify-center rounded-full"
                   style={{ width: CIRCLE, height: CIRCLE, left: cx - CIRCLE / 2, top: CIRCLE_Y - CIRCLE / 2 }}
                 >
@@ -214,7 +218,10 @@ export function GlassTabBar({ items, overflow, pathname }: { items: NavItem[]; o
           {slots.map((slot, i) => {
             const Icon = slot.icon;
             const inner = (
-              <span className={cn("relative transition-opacity duration-200", slot.active && "opacity-0")}>
+              <span
+                data-tour={slot.active ? undefined : slot.item?.href}
+                className={cn("relative transition-opacity duration-200", slot.active && "opacity-0")}
+              >
                 <Icon className="size-[1.35rem]" aria-hidden />
                 {slot.item ? <NavBadge item={slot.item} className="absolute -top-2 -right-3" /> : null}
               </span>
@@ -240,7 +247,7 @@ export function GlassTabBar({ items, overflow, pathname }: { items: NavItem[]; o
           })}
         </ul>
       </div>
-      <MoreSheet open={moreOpen} onClose={() => setMoreOpen(false)} items={overflow} pathname={pathname} />
+      <MoreSheet open={moreOpen || tourSheet} onClose={() => setMoreOpen(false)} items={overflow} pathname={pathname} />
     </>
   );
 }

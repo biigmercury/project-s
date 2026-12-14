@@ -84,6 +84,7 @@ export function NotificationBell() {
         aria-expanded={open}
         aria-controls={panelId}
         aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}
+        data-tour="/notifications"
         onClick={() => setOpen((v) => !v)}
         className={cn("relative flex size-10 items-center justify-center rounded-full transition-colors hover:bg-surface-3", open && "bg-surface-3")}
       >

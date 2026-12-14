@@ -36,7 +36,7 @@ export const NOTIFICATIONS_ITEM: NavItem = { href: "/notifications", label: "Not
  * takes the first ones this role can see; the rest go under "More" (in sidebar
  * order). If a role can't see a page here, the next one moves up.
  */
-const MOBILE_PRIORITY = ["/dashboard", "/follow-ups", "/contacts", "/insights", "/broadcasts", "/replies", "/billing", "/settings"];
+export const MOBILE_PRIORITY = ["/dashboard", "/follow-ups", "/insights", "/billing", "/contacts", "/broadcasts", "/replies", "/settings"];
 
 /** Splits the visible nav into the phone bar's tabs and the "More" sheet. */
 export function splitForMobile(items: NavItem[]): { bar: NavItem[]; more: NavItem[] } {
@@ -46,7 +46,7 @@ export function splitForMobile(items: NavItem[]): { bar: NavItem[]; more: NavIte
     return r === -1 ? MOBILE_PRIORITY.length : r;
   };
   const bar = [...items].sort((a, b) => rank(a) - rank(b)).slice(0, MOBILE_BAR_SLOTS - 1);
-  // Bar order: the tabs either side of Leads, as listed in MOBILE_PRIORITY.
+  // Bar order follows MOBILE_PRIORITY; the tab bar then moves Leads to the middle.
   return { bar, more: items.filter((i) => !bar.includes(i)) };
 }
 

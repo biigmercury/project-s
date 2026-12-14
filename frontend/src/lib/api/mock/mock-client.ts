@@ -149,10 +149,13 @@ function userRef(id: string | null): UserRef | null {
   return user ? { id: user.id, name: user.name } : null;
 }
 
+/** Demo accounts already "saw" the tour; sign up or accept an invite in the mock to see it. */
+const SEEDED_TOUR_DONE = "2026-11-01T09:00:00.000Z";
+
 function session(userId: string): SessionDTO {
   const user = db.users.find((u) => u.id === userId)!;
   return {
-    user: { id: user.id, name: user.name, email: user.email },
+    user: { id: user.id, name: user.name, email: user.email, tourCompletedAt: user.tourCompletedAt === undefined ? SEEDED_TOUR_DONE : user.tourCompletedAt },
     businesses: db.memberships
       .filter((m) => m.userId === userId && !m.invited)
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
@@ -418,6 +421,13 @@ export const mockClient: ApiClient = {
       const user = me();
       if (!name.trim() || name.trim().length > 120) throw badRequest("name: Enter your name (120 characters max)");
       user.name = name.trim();
+      return session(user.id);
+    }),
+
+  completeTour: () =>
+    respond(() => {
+      const user = me();
+      user.tourCompletedAt ??= nowIso();
       return session(user.id);
     }),
 
