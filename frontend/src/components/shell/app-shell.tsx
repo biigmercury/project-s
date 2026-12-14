@@ -25,7 +25,7 @@ import { BrandMark } from "./brand-mark";
 import { Sidebar, SIDEBAR_WIDTH } from "./sidebar";
 import { useSidebarCollapsed } from "./use-sidebar-collapsed";
 import { ShellSkeleton } from "./shell-skeleton";
-import { MOBILE_BAR_SLOTS, NAV_ITEMS } from "./nav-items";
+import { NAV_ITEMS, splitForMobile } from "./nav-items";
 import { GlassTabBar } from "./glass-tab-bar";
 import { SignOutButton, UserMenu } from "./user-menu";
 import { WorkspaceSwitcher } from "./workspace-switcher";
@@ -96,6 +96,8 @@ function ShellLayout({ children }: { children: ReactNode }) {
   // Conversation detail uses the full mobile height for the chat composer.
   const hideBottomNav = pathname.startsWith("/conversations/");
   const [collapsed] = useSidebarCollapsed();
+  const { bar, more } = splitForMobile(items);
+  const mobileNav = { items: bar, overflow: more };
 
   return (
     // No left padding on this wrapper: the header runs edge to edge, and the
@@ -164,11 +166,7 @@ function ShellLayout({ children }: { children: ReactNode }) {
           aria-label="Main"
           className="fixed inset-x-0 bottom-0 z-30 flex justify-center px-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:hidden"
         >
-          <GlassTabBar
-            items={items.length > MOBILE_BAR_SLOTS ? items.slice(0, MOBILE_BAR_SLOTS - 1) : items}
-            overflow={items.length > MOBILE_BAR_SLOTS ? items.slice(MOBILE_BAR_SLOTS - 1) : []}
-            pathname={pathname}
-          />
+          <GlassTabBar {...mobileNav} pathname={pathname} />
         </nav>
       )}
 

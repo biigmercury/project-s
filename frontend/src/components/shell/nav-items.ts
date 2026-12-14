@@ -31,6 +31,25 @@ export const NAV_ITEMS: NavItem[] = [
 /** Everyone gets notifications: in the desktop sidebar and the phone "More" sheet. */
 export const NOTIFICATIONS_ITEM: NavItem = { href: "/notifications", label: "Notifications", icon: Bell, badge: "notifications", section: "workspace" };
 
+/**
+ * Phone bar priority: what people do every day on a phone comes first. The bar
+ * takes the first ones this role can see; the rest go under "More" (in sidebar
+ * order). If a role can't see a page here, the next one moves up.
+ */
+const MOBILE_PRIORITY = ["/dashboard", "/follow-ups", "/contacts", "/insights", "/broadcasts", "/replies", "/billing", "/settings"];
+
+/** Splits the visible nav into the phone bar's tabs and the "More" sheet. */
+export function splitForMobile(items: NavItem[]): { bar: NavItem[]; more: NavItem[] } {
+  if (items.length <= MOBILE_BAR_SLOTS) return { bar: items, more: [] };
+  const rank = (i: NavItem) => {
+    const r = MOBILE_PRIORITY.indexOf(i.href);
+    return r === -1 ? MOBILE_PRIORITY.length : r;
+  };
+  const bar = [...items].sort((a, b) => rank(a) - rank(b)).slice(0, MOBILE_BAR_SLOTS - 1);
+  // Bar order: the tabs either side of Leads, as listed in MOBILE_PRIORITY.
+  return { bar, more: items.filter((i) => !bar.includes(i)) };
+}
+
 export function isActivePath(pathname: string, href: string): boolean {
   if (href === "/dashboard") return pathname === "/dashboard" || pathname.startsWith("/conversations");
   return pathname === href || pathname.startsWith(`${href}/`);
