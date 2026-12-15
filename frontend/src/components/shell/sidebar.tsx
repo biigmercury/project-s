@@ -44,7 +44,7 @@ export function Sidebar({ items, pathname }: { items: NavItem[]; pathname: strin
     <aside
       aria-label="Sidebar"
       style={{ width: collapsed ? SIDEBAR_WIDTH.collapsed : SIDEBAR_WIDTH.open, padding: collapsed ? "0.5rem 0.375rem" : "0.625rem" }}
-      className="glass-liquid fixed top-4 bottom-4 left-4 z-30 hidden flex-col rounded-[2rem] transition-[width,padding] duration-300 ease-out md:flex"
+      className="glass-clear fixed top-4 bottom-4 left-4 z-30 hidden flex-col rounded-[2rem] transition-[width,padding] duration-300 ease-out md:flex"
     >
       <button
         type="button"
@@ -63,6 +63,7 @@ export function Sidebar({ items, pathname }: { items: NavItem[]; pathname: strin
         <nav
           ref={navRef}
           aria-label="Main"
+          style={moreBelow ? { maskImage: FADE_MASK, WebkitMaskImage: FADE_MASK } : undefined}
           // Collapsed: overflow stays visible so the hover labels can stick out, except on
           // short windows, where the icons scroll instead (labels fall back to `title`).
           className={cn(
@@ -91,14 +92,7 @@ export function Sidebar({ items, pathname }: { items: NavItem[]; pathname: strin
             );
           })}
         </nav>
-        {/* More pages below the fold: a fade and a small arrow that scrolls down. */}
-        <div
-          aria-hidden
-          className={cn(
-            "pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-[var(--liquid-bottom)] to-transparent transition-opacity duration-200",
-            moreBelow ? "opacity-100" : "opacity-0",
-          )}
-        />
+        {/* More pages below the fold: the list fades out (a mask, not a colour) and a small arrow scrolls down. */}
         <button
           type="button"
           tabIndex={-1}
@@ -327,6 +321,8 @@ function ProfileText({ name, subtitle }: { name: string; subtitle: string }) {
     </span>
   );
 }
+
+const FADE_MASK = "linear-gradient(to bottom, black calc(100% - 2.5rem), transparent)";
 
 /** True while the nav has pages scrolled out of view below. */
 function useMoreBelow(ref: React.RefObject<HTMLElement | null>, collapsed: boolean): boolean {

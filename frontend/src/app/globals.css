@@ -171,6 +171,11 @@
     --liquid-edge: rgb(30 42 5 / 0.14);
     --liquid-sheen: rgb(255 255 255 / 0.75);
     --liquid-shadow: rgb(40 56 0 / 0.26);
+    /* Clear glass (desktop sidebar): an even, barely tinted pane. */
+    --clear-fill: rgb(255 255 255 / 0.2);
+    --clear-edge: rgb(255 255 255 / 0.9);
+    --clear-outline: rgb(30 42 5 / 0.1);
+    --clear-shadow: rgb(30 40 10 / 0.12);
     --tabbar-top: rgb(255 255 255 / 0.74);
     --tabbar-bottom: rgb(246 250 236 / 0.52);
     --tabbar-outline: rgb(30 42 5 / 0.16);
@@ -236,6 +241,10 @@
     --liquid-edge: rgb(255 255 255 / 0.1);
     --liquid-sheen: rgb(255 255 255 / 0.14);
     --liquid-shadow: rgb(0 0 0 / 0.55);
+    --clear-fill: rgb(255 255 255 / 0.04);
+    --clear-edge: rgb(255 255 255 / 0.18);
+    --clear-outline: rgb(255 255 255 / 0.08);
+    --clear-shadow: rgb(0 0 0 / 0.45);
     --tabbar-top: rgb(40 44 36 / 0.62);
     --tabbar-bottom: rgb(20 22 18 / 0.5);
     --tabbar-outline: rgb(255 255 255 / 0.16);
@@ -382,6 +391,21 @@
     0 3px 8px -3px var(--liquid-shadow);
   -webkit-backdrop-filter: blur(28px) saturate(190%) brightness(1.05);
   backdrop-filter: blur(28px) saturate(190%) brightness(1.05);
+}
+
+/*
+ * Clear glass: one even, nearly transparent tint (no gradient, no sheen) with
+ * a light blur, a crisp bright edge and a soft shadow. The page shows through.
+ */
+@utility glass-clear {
+  background: var(--clear-fill);
+  border: 1px solid var(--clear-outline);
+  box-shadow:
+    inset 0 0 0 1px var(--clear-edge),
+    0 18px 40px -22px var(--clear-shadow),
+    0 2px 6px -3px var(--clear-shadow);
+  -webkit-backdrop-filter: blur(6px) saturate(115%);
+  backdrop-filter: blur(6px) saturate(115%);
 }
 
 /*
