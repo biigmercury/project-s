@@ -53,7 +53,7 @@ export function TeamView() {
   const [editingRole, setEditingRole] = useState<RoleDTO | "new" | null>(null);
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <div className="reveal-children mx-auto max-w-3xl space-y-6">
       <div className="space-y-1">
         <h1 className="font-display text-2xl font-medium tracking-tight md:text-[1.75rem]">Settings</h1>
         <p className="text-sm text-ink-muted">Who&apos;s on your team and what each person can do.</p>

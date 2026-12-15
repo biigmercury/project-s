@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { WaitingFor } from "@/components/leads/waiting-for";
 import { useShortcut } from "@/lib/use-shortcut";
+import { SwapText } from "@/components/ui/motion";
 
 interface TakeoverBarProps {
   conversation: Conversation;
@@ -116,17 +117,19 @@ export function TakeoverBar({
     <div className={cn("rounded-2xl px-3 py-2.5", current.className)}>
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2.5">
         <div className="flex min-w-[min(100%,9rem)] flex-1 items-center gap-3" role="status">
-          <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-full", current.iconClass)}>
+          <span key={mode} className={cn("flex size-8 shrink-0 animate-pop items-center justify-center rounded-full transition-colors", current.iconClass)}>
             {current.icon}
           </span>
           <div className="min-w-0">
-            <p className="text-sm leading-tight font-medium">{current.title}</p>
+            <p className="text-sm leading-tight font-medium">
+              <SwapText>{current.title}</SwapText>
+            </p>
             {/* On phones the locked composer right below says the same for auto-reply. */}
             <p className={cn("text-xs text-ink-muted", mode === "auto" && "hidden sm:block")}>{current.detail}</p>
           </div>
         </div>
 
-        <div className="flex max-w-full flex-wrap gap-2">
+        <div key={mode} className="reveal-children flex max-w-full flex-wrap gap-2">
           {canTakeOver && mode === "auto" ? (
             <>
               <Button variant="ghost" size="sm" onClick={onClose} loading={busy === "close"} disabled={disabled} icon={<Archive className="size-4" aria-hidden />}>

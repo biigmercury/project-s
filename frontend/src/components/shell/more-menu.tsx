@@ -34,7 +34,7 @@ export function MoreSheet({
       aria-label="More pages"
       onClose={onClose}
       onClick={(e) => e.target === e.currentTarget && onClose()}
-      className="m-0 mt-auto w-full max-w-none bg-transparent p-3 pb-[max(1rem,env(safe-area-inset-bottom))] backdrop:bg-black/40"
+      className="sheet-enter m-0 mt-auto w-full max-w-none bg-transparent p-3 pb-[max(1rem,env(safe-area-inset-bottom))] backdrop:bg-black/40"
     >
       {/* The sheet sits over a dimmed page, so its glass reads dark: text and icons are white. */}
       <div className="glass-liquid mx-auto max-w-sm rounded-[1.75rem] p-2 text-white">

@@ -84,7 +84,7 @@ export function OnboardingView() {
   const doneCount = required.filter((s) => s.done).length;
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
+    <div className="reveal-children mx-auto max-w-2xl space-y-6">
       <div className="space-y-1">
         <h1 className="font-display text-2xl font-medium tracking-tight md:text-[1.75rem]">Welcome, {user.name.split(" ")[0]}</h1>
         <p className="text-sm text-ink-muted">

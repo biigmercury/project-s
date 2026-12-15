@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState, type FormEvent } from "react";
-import { AlertTriangle, Check, Eye, Plus, RefreshCw, Smartphone, Trash2, Wifi, WifiOff } from "lucide-react";
+import { AlertTriangle, Eye, Plus, RefreshCw, Smartphone, Trash2, Wifi, WifiOff } from "lucide-react";
 import type { UpdateSettingsInput } from "@/lib/api/contract";
 import { describeError, isApiError } from "@/lib/api/errors";
 import type { BusinessSettings, OpeningHours, Weekday } from "@/lib/api/types";
@@ -21,6 +21,7 @@ import { NumbersCard } from "@/components/sync/numbers-card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/states";
 import { Switch } from "@/components/ui/switch";
+import { SuccessCheck } from "@/components/ui/motion";
 
 export function SettingsView() {
   const { can } = useWorkspace();
@@ -29,7 +30,7 @@ export function SettingsView() {
   const [savedVersion, setSavedVersion] = useState<string | null>(null);
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <div className="reveal-children mx-auto max-w-3xl space-y-6">
       <div className="space-y-1">
         <h1 className="font-display text-2xl font-medium tracking-tight md:text-[1.75rem]">Settings</h1>
         <p className="text-sm text-ink-muted">Your WhatsApp connection and how auto-reply behaves.</p>
@@ -507,7 +508,7 @@ function AutomationForm({
         </div>
       ) : justSaved ? (
         <p role="status" className="inline-flex items-center gap-1 text-sm text-lime-text">
-          <Check className="size-4" aria-hidden />
+          <SuccessCheck />
           Saved. Auto-reply uses the new settings from the next message.
         </p>
       ) : null}

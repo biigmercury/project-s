@@ -100,7 +100,7 @@ export function NotificationBell() {
         // Phones: full width under the header (the bell isn't at the screen edge, so anchoring to it spilled off the left).
         <div
           id={panelId}
-          className="glass-menu fixed inset-x-3 top-16 z-40 rounded-card p-2 sm:absolute sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-[22rem]"
+          className="glass-menu fixed inset-x-3 top-16 z-40 origin-top animate-menu-in rounded-card p-2 sm:absolute sm:origin-top-right sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-[22rem]"
         >
           <div className="flex items-center justify-between px-2 py-1.5">
             <h2 className="text-sm font-medium">Notifications</h2>

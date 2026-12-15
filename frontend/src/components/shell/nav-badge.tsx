@@ -18,9 +18,11 @@ function UnreadBadge({ className }: { className?: string }) {
   const unread = useNotifications().data?.unread ?? 0;
   if (!unread) return null;
   return (
+    // Remounts on a new count, so the bubble pops.
     <span
+      key={unread}
       className={cn(
-        "inline-flex min-w-5 items-center justify-center rounded-full bg-danger px-1.5 text-[11px] leading-5 font-semibold text-on-danger",
+        "inline-flex min-w-5 animate-pop items-center justify-center rounded-full bg-danger px-1.5 text-[11px] leading-5 font-semibold text-on-danger",
         className,
       )}
     >

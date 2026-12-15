@@ -61,7 +61,7 @@ export function DashboardView() {
   const showNeedsHuman = () => setFilters({ ...filters, attention: "needs_human" });
 
   return (
-    <div className="mx-auto max-w-[1600px] space-y-6">
+    <div className="reveal-children mx-auto max-w-[1600px] space-y-6">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 space-y-1.5">
           <h1 className="font-display text-2xl font-medium tracking-tight md:text-[1.75rem]">

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
+import { CountUp } from "@/components/ui/motion";
 
 /** Card that holds one chart: title, optional subtitle, the chart, and its table view. */
 export function ChartCard({
@@ -54,6 +55,24 @@ export function DataTable({ head, rows }: { head: [string, string]; rows: [strin
   );
 }
 
+/**
+ * Counts up the number at the start of a value ("1,240", "42%", "3.5m");
+ * anything else ("—", "n/a") shows as is.
+ */
+function CountUpText({ value }: { value: string }) {
+  const match = /^(\d[\d,]*)(\.\d+)?(.*)$/.exec(value);
+  if (!match) return <>{value}</>;
+  const decimals = match[2] ? match[2].length - 1 : 0;
+  const target = Number(`${match[1].replace(/,/g, "")}${match[2] ?? ""}`);
+  const rest = match[3];
+  return (
+    <CountUp
+      value={target}
+      format={(n) => `${n.toLocaleString(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}${rest}`}
+    />
+  );
+}
+
 /** One headline number: label, value, and an optional note or change. */
 export function StatTile({
   label,
@@ -74,7 +93,7 @@ export function StatTile({
       </p>
       {/* Proportional figures at display size (tabular only in columns). */}
       <p className={cn("text-[1.75rem] leading-tight font-medium tracking-tight", tone === "alert" && "text-danger-text")}>
-        {value}
+        <CountUpText value={value} />
       </p>
       {note ? <p className="text-xs text-ink-muted">{note}</p> : null}
     </div>

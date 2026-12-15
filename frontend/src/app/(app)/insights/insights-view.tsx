@@ -51,7 +51,7 @@ export function InsightsView() {
   const periodLabel = PERIODS.find((p) => p.value === period)!.label.toLowerCase();
 
   return (
-    <div className="mx-auto max-w-[1600px] space-y-6">
+    <div className="reveal-children mx-auto max-w-[1600px] space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="space-y-1">
           <h1 className="font-display text-2xl font-medium tracking-tight md:text-[1.75rem]">Insights</h1>

@@ -29,7 +29,7 @@ const STATE: Record<BroadcastState, { label: string; tone: string }> = {
 /** Broadcasts (PRD v4, Owner + Manager): one message to a list, only to opted-in contacts, at a safe pace. */
 export function BroadcastsView() {
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
+    <div className="reveal-children mx-auto max-w-4xl space-y-6">
       <div className="space-y-1">
         <h1 className="font-display text-2xl font-medium tracking-tight md:text-[1.75rem]">Broadcasts</h1>
         <p className="text-sm text-ink-muted">Send one message to many contacts. Only people who opted in get it, and it goes out slowly to keep your number safe.</p>

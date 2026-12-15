@@ -21,6 +21,7 @@ import { EmptyState, ErrorState } from "@/components/ui/states";
 import { Switch } from "@/components/ui/switch";
 import { WhatsAppText } from "@/components/conversation/whatsapp-text";
 import { ReplyEditor } from "@/components/replies/reply-editor";
+import { SuccessCheck } from "@/components/ui/motion";
 
 /** Reply library (FR-03), welcome/hand-off messages, and the reply tester (FR-18). */
 export function RepliesView() {
@@ -34,7 +35,7 @@ export function RepliesView() {
   const [savedVersion, setSavedVersion] = useState<string | null>(null);
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <div className="reveal-children mx-auto max-w-5xl space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="space-y-1">
           <h1 className="font-display text-2xl font-medium tracking-tight md:text-[1.75rem]">Replies</h1>
@@ -428,7 +429,7 @@ function MenuMessages({
                 </span>
               ) : justSaved && !dirty ? (
                 <span role="status" className="inline-flex items-center gap-1 text-sm text-lime-text">
-                  <Check className="size-4" aria-hidden />
+                  <SuccessCheck />
                   Saved
                 </span>
               ) : null}

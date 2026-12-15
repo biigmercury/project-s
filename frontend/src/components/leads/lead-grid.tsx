@@ -85,7 +85,7 @@ function LeadRow({ state, count, children }: { state: ConversationState; count: 
       <ul
         ref={ref}
         style={style}
-        className="scrollbar-none -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pt-0.5 pb-3 md:mx-0 md:scroll-px-0 md:px-0"
+        className="reveal-children scrollbar-none -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pt-0.5 pb-3 md:mx-0 md:scroll-px-0 md:px-0"
       >
         {children}
       </ul>

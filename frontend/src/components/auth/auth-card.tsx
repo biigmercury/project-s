@@ -5,6 +5,7 @@ import { Eye, EyeOff, FlaskConical } from "lucide-react";
 import { inputClass } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { BrandMark } from "@/components/shell/brand-mark";
+import { Shake } from "@/components/ui/motion";
 
 /** The card every signed-out screen uses: sign in, sign up, reset, invite. */
 export function AuthCard({ children }: { children: ReactNode }) {
@@ -38,9 +39,11 @@ export function MockNote({ children }: { children: ReactNode }) {
 export function FormError({ children }: { children: ReactNode }) {
   if (!children) return null;
   return (
-    <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger-text">
-      {children}
-    </p>
+    <Shake trigger={children}>
+      <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger-text">
+        {children}
+      </p>
+    </Shake>
   );
 }
 

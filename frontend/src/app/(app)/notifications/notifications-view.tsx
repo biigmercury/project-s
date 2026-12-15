@@ -36,7 +36,7 @@ export function NotificationsView() {
   const toggle = (key: keyof NotificationSettings) => (value: boolean) => update.mutate({ [key]: value });
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <div className="reveal-children mx-auto max-w-3xl space-y-6">
       <div className="space-y-1">
         <h1 className="font-display text-2xl font-medium tracking-tight md:text-[1.75rem]">Notifications</h1>
         <p className="text-sm text-ink-muted">When a customer needs a person, everyone who can take over gets a ping. The first to take over gets the chat.</p>

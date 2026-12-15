@@ -34,7 +34,7 @@ export function ContactsView() {
   const activeList = lists.data?.find((l) => l.id === listId) ?? null;
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <div className="reveal-children mx-auto max-w-5xl space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="space-y-1">
           <h1 className="font-display text-2xl font-medium tracking-tight md:text-[1.75rem]">Contacts</h1>
@@ -68,7 +68,7 @@ export function ContactsView() {
           )}
         </nav>
 
-        <section className="min-w-0 space-y-4">
+        <section className="reveal-children min-w-0 space-y-4">
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative min-w-[min(100%,14rem)] flex-1">
               <label htmlFor={searchId} className="sr-only">

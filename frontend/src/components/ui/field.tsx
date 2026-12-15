@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
+import { Shake } from "./motion";
 
 interface FieldProps {
   id: string;
@@ -20,7 +21,8 @@ export function Field({ id, label, hint, error, children, className }: FieldProp
       <label htmlFor={id} className="block text-sm font-medium text-ink">
         {label}
       </label>
-      {children}
+      {/* The control shakes once when a new error shows up. */}
+      <Shake trigger={error}>{children}</Shake>
       {error ? (
         <p id={`${id}-error`} className="text-sm text-danger-text">
           {error}

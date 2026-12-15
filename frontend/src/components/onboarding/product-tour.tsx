@@ -277,7 +277,7 @@ function TourRunner({
         if (e.key === "ArrowRight") next();
         if (e.key === "ArrowLeft") back();
       }}
-      className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden bg-transparent p-0 backdrop:bg-transparent backdrop:backdrop-blur-none"
+      className="no-enter fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden bg-transparent p-0 backdrop:bg-transparent backdrop:backdrop-blur-none"
     >
       {/* Blur and dim the page, with a sharp hole cut around the feature... */}
       <div

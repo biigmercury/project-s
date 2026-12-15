@@ -1,6 +1,7 @@
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { SwapText } from "./motion";
 
 type Variant = "primary" | "secondary" | "ghost" | "danger" | "outline-danger";
 type Size = "sm" | "md";
@@ -45,7 +46,8 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       {...props}
     >
       {loading ? <Loader2 className="size-4 animate-spin" aria-hidden /> : icon}
-      {children}
+      {/* A label that changes ("Send" to "Sent") rises in. */}
+      {typeof children === "string" ? <SwapText>{children}</SwapText> : children}
     </button>
   );
 });

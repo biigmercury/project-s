@@ -265,8 +265,8 @@ function BusinessProfile({ collapsed }: { collapsed: boolean }) {
           role="menu"
           aria-label="Your businesses"
           className={cn(
-            "glass-menu absolute z-40 w-64 rounded-card p-1.5",
-            collapsed ? "top-0 left-full ml-4" : "top-full left-0 mt-2",
+            "glass-menu absolute z-40 w-64 animate-menu-in rounded-card p-1.5",
+            collapsed ? "top-0 left-full ml-4 origin-top-left" : "top-full left-0 mt-2 origin-top",
           )}
         >
           <p className="px-2.5 pt-1.5 pb-1 text-[11px] font-medium tracking-[0.12em] text-ink-subtle uppercase">Your businesses</p>

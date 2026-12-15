@@ -97,7 +97,7 @@ export function FollowUpsView() {
   }
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
+    <div className="reveal-children mx-auto max-w-4xl space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-medium tracking-tight md:text-[1.75rem]">Follow-ups</h1>

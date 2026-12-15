@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useSyncExternalStore } from "react";
-import { CheckCircle2, AlertTriangle, Info, Undo2, X } from "lucide-react";
+import { AlertTriangle, Info, Undo2, X } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { SuccessCheck } from "./motion";
 
 /**
  * One toast style for the whole app: "Saved", "Sent", "Cancelled", with Undo
@@ -24,6 +25,8 @@ interface ToastItem extends Required<Pick<ToastInput, "text" | "tone">> {
   id: number;
   action?: ToastInput["action"];
   duration: number;
+  /** Playing its exit animation; removed right after. */
+  leaving?: boolean;
 }
 
 const MAX = 3;
@@ -49,9 +52,17 @@ export function toast(input: ToastInput | string): number {
   return item.id;
 }
 
+const EXIT_MS = 200;
+
+/** Slides the toast out, then removes it. */
 export function dismissToast(id: number) {
-  items = items.filter((t) => t.id !== id);
+  if (!items.some((t) => t.id === id && !t.leaving)) return;
+  items = items.map((t) => (t.id === id ? { ...t, leaving: true } : t));
   emit();
+  setTimeout(() => {
+    items = items.filter((t) => t.id !== id);
+    emit();
+  }, EXIT_MS);
 }
 
 const subscribe = (l: () => void) => {
@@ -83,16 +94,20 @@ function ToastRow({ item }: { item: ToastItem }) {
     return () => clearTimeout(timer);
   }, [item.id, item.duration]);
 
-  const Icon = item.tone === "error" ? AlertTriangle : item.tone === "info" ? Info : CheckCircle2;
+  const Icon = item.tone === "error" ? AlertTriangle : Info;
   return (
     <div
       role={item.tone === "error" ? "alert" : "status"}
-      className="glass pointer-events-auto flex w-full max-w-sm items-center gap-3 rounded-full py-1.5 pr-1.5 pl-4 text-sm shadow-xl"
+      className={cn(
+        "glass pointer-events-auto flex w-full max-w-sm items-center gap-3 rounded-full py-1.5 pr-1.5 pl-4 text-sm shadow-xl",
+        item.leaving ? "animate-toast-out" : "animate-toast-in",
+      )}
     >
-      <Icon
-        className={cn("size-4 shrink-0", item.tone === "error" ? "text-danger-text" : item.tone === "info" ? "text-ink-muted" : "text-lime-text")}
-        aria-hidden
-      />
+      {item.tone === "success" ? (
+        <SuccessCheck />
+      ) : (
+        <Icon className={cn("size-4 shrink-0", item.tone === "error" ? "text-danger-text" : "text-ink-muted")} aria-hidden />
+      )}
       <p className="min-w-0 flex-1 py-1.5">{item.text}</p>
       {item.action ? (
         <button

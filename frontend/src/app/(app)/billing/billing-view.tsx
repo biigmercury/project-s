@@ -45,7 +45,7 @@ export function BillingView() {
   const maxDaily = b ? Math.max(1, ...b.daily.map((d) => d.costMinor)) : 1;
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
+    <div className="reveal-children mx-auto max-w-4xl space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="space-y-1">
           <h1 className="font-display text-2xl font-medium tracking-tight md:text-[1.75rem]">Billing</h1>

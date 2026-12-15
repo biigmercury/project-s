@@ -9,9 +9,11 @@ export function AttentionBadge({ className }: { className?: string }) {
   if (!data || data.count === 0) return null;
   const label = data.hasMore || data.count > 99 ? "99+" : String(data.count);
   return (
+    // Remounts on a new count, so the bubble pops.
     <span
+      key={label}
       className={cn(
-        "inline-flex min-w-5 items-center justify-center rounded-full bg-danger px-1.5 text-[11px] leading-5 font-semibold text-on-danger",
+        "inline-flex min-w-5 animate-pop items-center justify-center rounded-full bg-danger px-1.5 text-[11px] leading-5 font-semibold text-on-danger",
         className,
       )}
     >
