@@ -1,11 +1,11 @@
 "use client";
 
-import { useState, type InputHTMLAttributes, type ReactNode } from "react";
+import { useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { Eye, EyeOff, FlaskConical } from "lucide-react";
 import { inputClass } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { BrandMark } from "@/components/shell/brand-mark";
-import { Shake } from "@/components/ui/motion";
+import { useShakeFormFields } from "@/components/ui/motion";
 
 /** The card every signed-out screen uses: sign in, sign up, reset, invite. */
 export function AuthCard({ children }: { children: ReactNode }) {
@@ -37,13 +37,14 @@ export function MockNote({ children }: { children: ReactNode }) {
 }
 
 export function FormError({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLParagraphElement>(null);
+  // The form's input boxes shake; the message stays still under them.
+  useShakeFormFields(ref, children);
   if (!children) return null;
   return (
-    <Shake trigger={children}>
-      <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger-text">
-        {children}
-      </p>
-    </Shake>
+    <p ref={ref} role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger-text">
+      {children}
+    </p>
   );
 }
 

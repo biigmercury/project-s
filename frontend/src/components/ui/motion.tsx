@@ -114,31 +114,51 @@ export function CountUp({
   );
 }
 
+const SHAKE: Keyframe[] = [
+  { transform: "translateX(0)" },
+  { transform: "translateX(-6px)" },
+  { transform: "translateX(5px)" },
+  { transform: "translateX(-3px)" },
+  { transform: "translateX(2px)" },
+  { transform: "translateX(0)" },
+];
+
+/** Shakes elements once, side to side (skipped for reduced motion). */
+export function shake(...elements: (Element | null | undefined)[]) {
+  if (reducedMotion()) return;
+  for (const el of elements) el?.animate(SHAKE, { duration: 380, easing: "ease-in-out" });
+}
+
 /** Shakes the element once each time `trigger` changes to a new truthy value (errors). */
 export function useShake(ref: RefObject<HTMLElement | null>, trigger: unknown) {
   useEffect(() => {
-    if (!trigger || !ref.current || reducedMotion()) return;
-    ref.current.animate(
-      [
-        { transform: "translateX(0)" },
-        { transform: "translateX(-6px)" },
-        { transform: "translateX(5px)" },
-        { transform: "translateX(-3px)" },
-        { transform: "translateX(2px)" },
-        { transform: "translateX(0)" },
-      ],
-      { duration: 380, easing: "ease-in-out" },
-    );
+    if (trigger) shake(ref.current);
   }, [ref, trigger]);
 }
 
-/** Wraps a field or form error so it shakes once when a new error appears. */
+/** Marks a form control's box: what shakes when the field, or the whole form, has an error. */
+export const SHAKE_BOX_ATTR = "data-shake-box";
+
+/** Wraps a form control so its box shakes once when a new error appears (the message below stays still). */
 export function Shake({ trigger, children, className }: { trigger: unknown; children: ReactNode; className?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   useShake(ref, trigger);
   return (
-    <div ref={ref} className={className}>
+    <div ref={ref} className={className} {...{ [SHAKE_BOX_ATTR]: "" }}>
       {children}
     </div>
   );
+}
+
+/**
+ * For a form-level error ("Email or password is incorrect"): shakes the input
+ * boxes of the form the message sits in, not the message itself.
+ */
+export function useShakeFormFields(ref: RefObject<HTMLElement | null>, trigger: unknown) {
+  useEffect(() => {
+    const form = ref.current?.closest("form");
+    if (!trigger || !form) return;
+    const boxes = form.querySelectorAll(`[${SHAKE_BOX_ATTR}]`);
+    shake(...(boxes.length ? boxes : form.querySelectorAll("input:not([type=hidden]):not([type=checkbox]), textarea, select")));
+  }, [ref, trigger]);
 }
