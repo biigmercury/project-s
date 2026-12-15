@@ -10,6 +10,7 @@ import { cn } from "@/lib/cn";
 import { useWorkspace } from "@/lib/session/session-context";
 import { useContactLists, useContacts, useCreateList, useDeleteList, useRenameList } from "@/features/contacts/use-contacts";
 import { Button } from "@/components/ui/button";
+import { ClearInputButton } from "@/components/ui/clear-input-button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Field, fieldDescribedBy, inputClass } from "@/components/ui/field";
 import { Modal } from "@/components/ui/modal";
@@ -75,7 +76,8 @@ export function ContactsView() {
                 Search contacts
               </label>
               <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-subtle" aria-hidden />
-              <input id={searchId} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name or phone" className={`${inputClass} pl-9`} data-shortcut-search="" aria-keyshortcuts="/" />
+              <input id={searchId} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name or phone" className={`${inputClass} pr-10 pl-9`} data-shortcut-search="" aria-keyshortcuts="/" />
+              <ClearInputButton inputId={searchId} value={search} onClear={() => setSearch("")} label="Clear contact search" />
             </div>
             <label htmlFor={optInId} className="sr-only">
               Opt-in status

@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { ChevronDown, Compass, LogOut, Moon } from "lucide-react";
+import { ChevronDown, Compass, LogOut, Moon, Sun } from "lucide-react";
+import { SwapIcon } from "@/components/ui/motion";
 import { useReplayTour } from "@/components/onboarding/use-replay-tour";
 import { describeError } from "@/lib/api/errors";
 import { setTheme, useTheme } from "@/lib/theme";
@@ -118,7 +119,9 @@ export function ThemeSwitch() {
       onClick={() => setTheme(dark ? "light" : "dark")}
       className="flex w-full items-center gap-3 rounded-2xl px-1 py-1 text-sm"
     >
-      <Moon className="size-4 text-ink-muted" aria-hidden />
+      <SwapIcon swapKey={dark ? "sun" : "moon"} className="text-ink-muted">
+        {dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
+      </SwapIcon>
       <span className="flex-1 text-left">Dark mode</span>
       <span
         aria-hidden

@@ -30,7 +30,7 @@ export function ServerWakeNotice() {
     <div role="status" className="pointer-events-none fixed inset-x-0 top-16 z-50 flex justify-center px-3">
       <p className="glass flex max-w-sm items-center gap-2 rounded-full px-4 py-2 text-xs">
         <LoaderCircle className="size-4 shrink-0 animate-spin" aria-hidden />
-        The server is waking up. The first load after a quiet spell can take up to a minute.
+        <span className="shimmer-text">The server is waking up. The first load after a quiet spell can take up to a minute.</span>
       </p>
     </div>
   );

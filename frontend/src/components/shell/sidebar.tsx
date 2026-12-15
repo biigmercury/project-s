@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, Compass, LogOut, Moon, Plus } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronsUpDown, Compass, LogOut, Moon, Plus, Sun } from "lucide-react";
 import type { BusinessMembership } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
 import { formatPhone } from "@/lib/format";
@@ -17,6 +17,7 @@ import { toast } from "@/components/ui/toast";
 import { NavBadge } from "./nav-badge";
 import { isActivePath, NOTIFICATIONS_ITEM, type NavItem } from "./nav-items";
 import { useSidebarCollapsed } from "./use-sidebar-collapsed";
+import { SwapIcon } from "@/components/ui/motion";
 import { AddBusinessModal } from "./workspace-switcher";
 import { useReplayTour } from "@/components/onboarding/use-replay-tour";
 
@@ -54,7 +55,7 @@ export function Sidebar({ items, pathname }: { items: NavItem[]; pathname: strin
         title={collapsed ? "Open sidebar ([)" : "Collapse sidebar ([)"}
         className="absolute top-7 -right-3.5 z-10 flex size-7 items-center justify-center rounded-full border border-line-strong bg-surface text-ink shadow-md transition hover:scale-105"
       >
-        {collapsed ? <ChevronRight className="size-4" aria-hidden /> : <ChevronLeft className="size-4" aria-hidden />}
+        <ChevronLeft className={cn("size-4 transition-transform duration-300", collapsed && "rotate-180")} aria-hidden />
       </button>
 
       <BusinessProfile collapsed={collapsed} />
@@ -382,7 +383,9 @@ function SidebarFooter({ collapsed }: { collapsed: boolean }) {
           collapsed ? "mx-auto w-10 justify-center" : "w-full px-3",
         )}
       >
-        <Moon className="size-[1.15rem] shrink-0" aria-hidden />
+        <SwapIcon swapKey={dark ? "sun" : "moon"}>
+          {dark ? <Sun className="size-[1.15rem]" /> : <Moon className="size-[1.15rem]" />}
+        </SwapIcon>
         {collapsed ? (
           <Tooltip>{dark ? "Dark mode: on" : "Dark mode: off"}</Tooltip>
         ) : (

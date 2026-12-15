@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Field, fieldDescribedBy, inputClass } from "@/components/ui/field";
 import { Modal } from "@/components/ui/modal";
+import { SwapIcon } from "@/components/ui/motion";
 import { SectionCard } from "@/components/ui/section-card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/states";
@@ -280,7 +281,7 @@ function InviteModal({ roles, onClose }: { roles: RoleDTO[]; onClose: () => void
               <Button
                 size="sm"
                 variant="ghost"
-                icon={copied ? <Check className="size-4" aria-hidden /> : <Copy className="size-4" aria-hidden />}
+                icon={<SwapIcon swapKey={copied ? "check" : "copy"}>{copied ? <Check className="size-4 text-lime-text" /> : <Copy className="size-4" />}</SwapIcon>}
                 onClick={() => {
                   void navigator.clipboard.writeText(mockLink);
                   setCopied(true);

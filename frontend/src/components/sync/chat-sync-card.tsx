@@ -43,7 +43,7 @@ export function ChatSyncCard({ canManage }: { canManage: boolean }) {
           ) : running ? (
             <div role="status" className="flex items-center gap-3 rounded-2xl bg-surface-2 px-3 py-3 text-sm">
               <Loader2 className="size-4 animate-spin text-ink-muted" aria-hidden />
-              {s.status === "SYNCING" ? "Bringing in your chats…" : `Sorting ${s.chatsFound} chats…`}
+              <span className="shimmer-text">{s.status === "SYNCING" ? "Bringing in your chats…" : `Sorting ${s.chatsFound} chats…`}</span>
             </div>
           ) : s.status === "FAILED" ? (
             <p role="alert" className="text-sm text-danger-text">

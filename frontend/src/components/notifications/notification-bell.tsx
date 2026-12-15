@@ -50,6 +50,13 @@ export function NotificationBell() {
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const unread = notifications.data?.unread ?? 0;
+  // The bell swings when a new notification arrives (the count goes up), not on page load.
+  const [seenUnread, setSeenUnread] = useState<number | null>(null);
+  const [ring, setRing] = useState(0);
+  if (notifications.data && seenUnread !== unread) {
+    if (seenUnread !== null && unread > seenUnread) setRing((r) => r + 1);
+    setSeenUnread(unread);
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -88,7 +95,7 @@ export function NotificationBell() {
         onClick={() => setOpen((v) => !v)}
         className={cn("relative flex size-10 items-center justify-center rounded-full transition-colors hover:bg-surface-3", open && "bg-surface-3")}
       >
-        <Bell className="size-5" aria-hidden />
+        <Bell key={ring} className={cn("size-5 origin-top", ring > 0 && "animate-bell")} aria-hidden />
         {unread ? (
           <span className="absolute top-1 right-1 flex min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] leading-4 font-semibold text-on-danger">
             {unread > 9 ? "9+" : unread}

@@ -60,6 +60,49 @@
   --animate-menu-in: menu-in 200ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
   --animate-draw: draw 420ms 120ms cubic-bezier(0.65, 0, 0.35, 1) both;
   --animate-ring: draw-ring 360ms cubic-bezier(0.65, 0, 0.35, 1) both;
+  --animate-icon-in: icon-in 320ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+  --animate-bell: bell 700ms ease-in-out;
+  --animate-dissolve: dissolve 180ms ease-in both;
+
+  /* An icon swapping for another (moon ↔ sun, copy → check): spins and grows in. */
+  @keyframes icon-in {
+    from {
+      opacity: 0;
+      transform: rotate(-90deg) scale(0.5);
+    }
+  }
+
+  /* A new notification: the bell swings a few times. */
+  @keyframes bell {
+    0%,
+    100% {
+      transform: rotate(0);
+    }
+    15% {
+      transform: rotate(14deg);
+    }
+    30% {
+      transform: rotate(-12deg);
+    }
+    45% {
+      transform: rotate(8deg);
+    }
+    60% {
+      transform: rotate(-5deg);
+    }
+    75% {
+      transform: rotate(2deg);
+    }
+  }
+
+  /* Text being cleared: blurs and fades away. */
+  @keyframes dissolve {
+    to {
+      opacity: 0;
+      filter: blur(4px);
+      transform: scale(0.98);
+    }
+  }
 
   /* Content arriving (replacing a skeleton): fade up a few pixels. */
   @keyframes reveal {
@@ -545,6 +588,30 @@
   background-size: 220% 100%;
   background-repeat: no-repeat;
   animation: skeleton-shimmer 1.4s ease-in-out infinite;
+}
+
+/* "Working on it" text (waking up, connecting, sending): a light sweep across the letters. */
+@utility shimmer-text {
+  background-image: linear-gradient(
+    100deg,
+    currentColor 40%,
+    color-mix(in oklab, currentColor 25%, transparent) 50%,
+    currentColor 60%
+  );
+  background-size: 250% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: skeleton-shimmer 1.8s linear infinite;
+}
+
+/* Arrow links ("Review now →"): the arrow steps forward on hover. */
+:where(a, button):hover .lucide-arrow-right,
+:where(a, button):focus-visible .lucide-arrow-right {
+  transform: translateX(3px);
+}
+.lucide-arrow-right {
+  transition: transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 @keyframes skeleton-shimmer {

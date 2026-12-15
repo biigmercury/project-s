@@ -6,6 +6,9 @@ import type { UpdateLeadInput } from "@/lib/api/contract";
 import type { ConversationDetail, Lead } from "@/lib/api/types";
 import { queryKeys } from "@/lib/query-keys";
 import { useWorkspace } from "@/lib/session/session-context";
+import { displayLeadName } from "@/lib/format";
+import { toast } from "@/components/ui/toast";
+import { burstConfetti } from "@/components/ui/motion";
 
 export function useMembers() {
   const { businessId } = useWorkspace();
@@ -21,7 +24,12 @@ export function useMembers() {
 function useLeadSaved() {
   const { businessId } = useWorkspace();
   const queryClient = useQueryClient();
-  return (lead: Lead) => {
+  return (lead: Lead, input?: UpdateLeadInput) => {
+    // The one moment worth confetti: a customer just marked Converted.
+    if (input?.status === "CONVERTED" && lead.status === "CONVERTED") {
+      toast(`${displayLeadName(lead)} is now a customer.`);
+      burstConfetti();
+    }
     queryClient.setQueriesData<ConversationDetail>(
       {
         queryKey: ["biz", businessId, "conversation"],
@@ -86,8 +94,8 @@ export function useUpdateLead(leadId: string) {
     mutationFn: (input: UpdateLeadInput) => api.updateLead(businessId, leadId, input),
     onMutate: (input) => onMutate({ leadId, input }),
     onError,
-    // The details panel shows "Saved" next to its button, so no toast here.
-    onSuccess,
+    // The details panel shows "Saved" next to its button, so no toast here (except a conversion).
+    onSuccess: (lead, input) => onSuccess(lead, input),
   });
 }
 
@@ -101,7 +109,7 @@ export function useUpdateAnyLead() {
       api.updateLead(businessId, leadId, input),
     onMutate,
     onError,
-    onSuccess,
+    onSuccess: (lead, { input }) => onSuccess(lead, input),
   });
 }
 

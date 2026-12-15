@@ -19,7 +19,7 @@ export function DeliveryStateIndicator({
       return (
         <span className={cn("inline-flex items-center gap-1", className)}>
           <Clock className="size-3.5" aria-hidden />
-          Sending…
+          <span className="shimmer-text">Sending…</span>
         </span>
       );
     case "SENT":

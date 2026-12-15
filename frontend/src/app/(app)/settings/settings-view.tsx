@@ -86,7 +86,7 @@ function WhatsAppSection({ canManage }: { canManage: boolean }) {
       : c.status === "WAITING_QR"
         ? { icon: <Smartphone className="size-4" aria-hidden />, label: "Scan the QR code", tone: "bg-warning-soft text-warning" }
         : c.status === "CONNECTING"
-          ? { icon: <RefreshCw className="size-4 animate-spin" aria-hidden />, label: "Connecting…", tone: "bg-surface-3 text-ink-muted" }
+          ? { icon: <RefreshCw className="size-4 animate-spin" aria-hidden />, label: <span className="shimmer-text">Connecting…</span>, tone: "bg-surface-3 text-ink-muted" }
           : { icon: <WifiOff className="size-4" aria-hidden />, label: "Not connected", tone: "bg-danger-soft text-danger-text" };
 
   return (

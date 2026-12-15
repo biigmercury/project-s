@@ -162,3 +162,70 @@ export function useShakeFormFields(ref: RefObject<HTMLElement | null>, trigger: 
     shake(...(boxes.length ? boxes : form.querySelectorAll("input:not([type=hidden]):not([type=checkbox]), textarea, select")));
   }, [ref, trigger]);
 }
+
+const CONFETTI_COLORS = ["#c6f432", "#a3d40f", "#0b0b0b", "#ffffff", "#f5c542", "#5fd3a5"];
+
+/**
+ * A short confetti burst from a point (defaults to the toast corner). Only for
+ * a real win: a customer marked Converted. Skipped for reduced motion.
+ */
+export function burstConfetti(origin?: { x: number; y: number }) {
+  if (typeof document === "undefined" || reducedMotion()) return;
+  const x = origin?.x ?? (window.innerWidth >= 640 ? window.innerWidth - 180 : window.innerWidth / 2);
+  const y = origin?.y ?? window.innerHeight - (window.innerWidth >= 640 ? 90 : 150);
+  const layer = document.createElement("div");
+  layer.setAttribute("aria-hidden", "true");
+  layer.dataset.confetti = "";
+  layer.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:2147483647;overflow:hidden";
+  document.body.appendChild(layer);
+
+  const pieces = 44;
+  const done: Promise<unknown>[] = [];
+  for (let i = 0; i < pieces; i++) {
+    const p = document.createElement("span");
+    const w = 5 + Math.random() * 5;
+    const round = Math.random() < 0.3;
+    p.style.cssText = `position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${round ? w : w * 1.6}px;border-radius:${round ? "50%" : "1px"};background:${CONFETTI_COLORS[i % CONFETTI_COLORS.length]};box-shadow:0 0 0 0.5px rgba(0,0,0,.08)`;
+    layer.appendChild(p);
+    // Fan upward, then fall with a little drift.
+    const angle = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 0.9;
+    const speed = 160 + Math.random() * 200;
+    const dx = Math.cos(angle) * speed;
+    const dy = Math.sin(angle) * speed;
+    const spin = (Math.random() - 0.5) * 900;
+    const duration = 1100 + Math.random() * 700;
+    const anim = p.animate(
+      [
+        { transform: "translate(-50%,-50%) translate(0,0) rotate(0deg)", opacity: 1 },
+        { transform: `translate(-50%,-50%) translate(${dx}px,${dy}px) rotate(${spin / 2}deg)`, opacity: 1, offset: 0.35 },
+        { transform: `translate(-50%,-50%) translate(${dx * 1.3}px,${dy + 260}px) rotate(${spin}deg)`, opacity: 0 },
+      ],
+      { duration, easing: "cubic-bezier(.2,.7,.4,1)", fill: "forwards" },
+    );
+    done.push(anim.finished.catch(() => undefined));
+  }
+  // Clean up when every piece has landed (or after a cap, for a background tab).
+  const cap = window.setTimeout(() => layer.remove(), 2600);
+  void Promise.all(done).then(() => {
+    window.clearTimeout(cap);
+    layer.remove();
+  });
+}
+
+/**
+ * Holds an icon that swaps for another (moon ↔ sun, copy → check). The new one
+ * spins and grows in; the first render stays still.
+ */
+export function SwapIcon({ swapKey, children, className }: { swapKey: string; children: ReactNode; className?: string }) {
+  const [prev, setPrev] = useState(swapKey);
+  const [changed, setChanged] = useState(false);
+  if (prev !== swapKey) {
+    setPrev(swapKey);
+    setChanged(true);
+  }
+  return (
+    <span key={swapKey} aria-hidden className={cn("inline-flex shrink-0", changed && "animate-icon-in", className)}>
+      {children}
+    </span>
+  );
+}

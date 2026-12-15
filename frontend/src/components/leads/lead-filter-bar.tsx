@@ -5,6 +5,7 @@ import { Search, SlidersHorizontal, X } from "lucide-react";
 import type { ContactList, LeadStatus, Member, OptInStatus } from "@/lib/api/types";
 import { LEAD_STATUSES, LEAD_STATUS_SHORT_LABEL } from "@/lib/domain/lead-status";
 import { cn } from "@/lib/cn";
+import { ClearInputButton } from "@/components/ui/clear-input-button";
 import { useOverflowFade } from "@/lib/use-overflow-fade";
 import { DEFAULT_FILTERS, hasActiveFilters, type DatePreset, type LeadFilters } from "@/features/leads/lead-filters";
 import { Button } from "@/components/ui/button";
@@ -166,8 +167,9 @@ export function LeadFilterBar({ filters, onChange, members, currentUserId, statu
               maxLength={100}
               {...{ [SEARCH_SHORTCUT_ATTR]: "" }}
               aria-keyshortcuts="/"
-              className={cn(glassControl, "w-full pr-4 pl-11 placeholder:text-ink-subtle")}
+              className={cn(glassControl, "w-full pr-10 pl-11 placeholder:text-ink-subtle [&::-webkit-search-cancel-button]:appearance-none")}
             />
+            <ClearInputButton inputId={ids.search} value={searchDraft} onClear={() => setSearchDraft("")} />
           </div>
           <button
             ref={filtersButtonRef}
