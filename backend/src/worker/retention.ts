@@ -17,5 +17,11 @@ export async function runRetention(now = new Date()): Promise<{ businessId: stri
     logger.info({ businessId, deleted: count, retentionDays: messageRetentionDays }, "retention run");
     results.push({ businessId, deleted: count });
   }
+  // Short-lived records that are no use once expired.
+  await prisma.importBatch.deleteMany({ where: { expiresAt: { lt: now } } });
+  await prisma.pendingSignup.deleteMany({ where: { expiresAt: { lt: now } } });
+  await prisma.passwordReset.deleteMany({ where: { expiresAt: { lt: now } } });
+  await prisma.invite.deleteMany({ where: { expiresAt: { lt: new Date(now.getTime() - 30 * 86_400_000) } } });
+  await prisma.notification.deleteMany({ where: { createdAt: { lt: new Date(now.getTime() - 60 * 86_400_000) } } });
   return results;
 }

@@ -2,6 +2,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../../db/prisma.js";
+import { requirePermission } from "../auth.js";
 import { ctx, parse } from "../http.js";
 
 export const statsRouter = Router({ mergeParams: true });
@@ -13,7 +14,7 @@ function periodStart(period: "today" | "7d" | "30d"): Date {
   return d;
 }
 
-statsRouter.get("/", async (req, res) => {
+statsRouter.get("/", requirePermission("insights:view"), async (req, res) => {
   const { businessId } = ctx(req);
   const { period } = parse(z.object({ period: z.enum(["today", "7d", "30d"]).default("7d") }), req.query);
   const since = periodStart(period);
@@ -66,7 +67,7 @@ statsRouter.get("/", async (req, res) => {
 });
 
 /** Recent customer messages that matched no keyword, so the owner can add missing keywords. */
-statsRouter.get("/unmatched", async (req, res) => {
+statsRouter.get("/unmatched", requirePermission("insights:view"), async (req, res) => {
   const { businessId } = ctx(req);
   const { limit } = parse(z.object({ limit: z.coerce.number().int().min(1).max(200).default(50) }), req.query);
   const logs = await prisma.replyLog.findMany({

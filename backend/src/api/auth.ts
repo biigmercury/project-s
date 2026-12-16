@@ -6,8 +6,8 @@ import jwt from "jsonwebtoken";
 import { z } from "zod";
 import { env } from "../config/env.js";
 import { prisma } from "../db/prisma.js";
-import type { Role } from "../generated/prisma/enums.js";
 import { badRequest, forbidden, HttpError, param, parse } from "./http.js";
+import { BUILT_IN_NAMES, permissionsFor, type Permission } from "./permissions.js";
 import { rateLimit } from "./rateLimit.js";
 
 const COOKIE = "sb_session";
@@ -21,7 +21,7 @@ export const passwordSchema = z
 
 export const hashPassword = (password: string) => bcrypt.hash(password, 12);
 
-function setSession(res: Response, user: { id: string; tokenVersion: number }) {
+export function setSession(res: Response, user: { id: string; tokenVersion: number }) {
   const token = jwt.sign({ sub: user.id, v: user.tokenVersion }, env().JWT_SECRET, { expiresIn: `${SESSION_DAYS}d` });
   res.cookie(COOKIE, token, {
     httpOnly: true,
@@ -49,17 +49,30 @@ export const requireAuth: RequestHandler = async (req, _res, next) => {
   next();
 };
 
-/** Requires a membership in :businessId; optionally a minimum role. */
-export function requireMember(role?: Role): RequestHandler {
+/** Requires a membership in :businessId and loads the member's role and permissions. */
+export function requireMember(): RequestHandler {
   return async (req, _res, next) => {
     const businessId = param(req, "businessId");
     const membership = await prisma.membership.findUnique({
       where: { businessId_userId: { businessId, userId: req.auth!.userId } },
+      include: { customRole: true },
     });
     // Same response for "not a member" and "no such business": don't reveal other tenants.
     if (!membership) throw new HttpError(404, "Business not found", "not_found");
-    if (role === "OWNER" && membership.role !== "OWNER") throw forbidden("Only the business owner can do this");
-    req.business = { userId: req.auth!.userId, businessId, role: membership.role };
+    req.business = {
+      userId: req.auth!.userId,
+      businessId,
+      role: membership.role,
+      permissions: permissionsFor(membership.role, membership.customRole),
+    };
+    next();
+  };
+}
+
+/** Requires the signed-in member to hold a permission (403 `forbidden` otherwise). */
+export function requirePermission(permission: Permission): RequestHandler {
+  return (req, _res, next) => {
+    if (!req.business?.permissions.includes(permission)) throw forbidden("You don't have access to this");
     next();
   };
 }
@@ -77,7 +90,7 @@ const loginLimit = rateLimit({
 authRouter.post("/login", loginLimit, async (req, res) => {
   const body = parse(z.object({ email: z.email(), password: z.string().min(1) }), req.body);
   const user = await prisma.user.findUnique({ where: { email: body.email.toLowerCase() } });
-  if (!user || !(await bcrypt.compare(body.password, user.passwordHash))) {
+  if (!user?.passwordHash || !(await bcrypt.compare(body.password, user.passwordHash))) {
     throw new HttpError(401, "Email or password is incorrect", "invalid_credentials");
   }
   setSession(res, user);
@@ -94,9 +107,17 @@ authRouter.get("/me", requireAuth, async (req, res) => {
 });
 
 authRouter.patch("/me", requireAuth, async (req, res) => {
-  const { name } = parse(z.object({ name: z.string().trim().min(1).max(120) }), req.body);
-  await prisma.user.update({ where: { id: req.auth!.userId }, data: { name } });
-  res.json(await me(req.auth!.userId));
+  const body = parse(z.object({ name: z.string().trim().min(1).max(120), tourCompleted: z.literal(true) }).partial(), req.body);
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: req.auth!.userId } });
+  await prisma.user.update({
+    where: { id: user.id },
+    data: {
+      ...(body.name ? { name: body.name } : {}),
+      // Set once; later calls keep the first time.
+      ...(body.tourCompleted && !user.tourCompletedAt ? { tourCompletedAt: new Date() } : {}),
+    },
+  });
+  res.json(await me(user.id));
 });
 
 /** Change your own password. Signs out other sessions; this one gets a fresh cookie. */
@@ -107,7 +128,7 @@ authRouter.post(
   async (req, res) => {
     const body = parse(z.object({ currentPassword: z.string().min(1), newPassword: passwordSchema }), req.body);
     const user = await prisma.user.findUniqueOrThrow({ where: { id: req.auth!.userId } });
-    if (!(await bcrypt.compare(body.currentPassword, user.passwordHash))) {
+    if (!user.passwordHash || !(await bcrypt.compare(body.currentPassword, user.passwordHash))) {
       throw badRequest("Current password is incorrect");
     }
     const updated = await prisma.user.update({
@@ -122,10 +143,18 @@ authRouter.post(
 export async function me(userId: string) {
   const user = await prisma.user.findUniqueOrThrow({
     where: { id: userId },
-    include: { memberships: { include: { business: true }, orderBy: { createdAt: "asc" } } },
+    include: { memberships: { include: { business: true, customRole: true }, orderBy: { createdAt: "asc" } } },
   });
   return {
-    user: { id: user.id, name: user.name, email: user.email },
-    businesses: user.memberships.map((m) => ({ id: m.business.id, name: m.business.name, slug: m.business.slug, role: m.role })),
+    user: { id: user.id, name: user.name, email: user.email, tourCompletedAt: user.tourCompletedAt },
+    businesses: user.memberships.map((m) => ({
+      id: m.business.id,
+      name: m.business.name,
+      slug: m.business.slug,
+      role: m.role,
+      roleId: m.role === "CUSTOM" ? m.customRoleId : m.role,
+      roleName: m.role === "CUSTOM" ? m.customRole?.name : BUILT_IN_NAMES[m.role],
+      permissions: permissionsFor(m.role, m.customRole),
+    })),
   };
 }

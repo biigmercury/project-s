@@ -5,11 +5,13 @@ import type { MessagingConnection } from "../src/messaging/types.js";
 export const jobs: { queue: string; name: string; data: any; opts: any }[] = [];
 export const events: { businessId: string; event: any }[] = [];
 export const redisStore = new Map<string, string>();
+export const mails: { to: string; subject: string; text: string }[] = [];
 
 export function resetFakes() {
   jobs.length = 0;
   events.length = 0;
   redisStore.clear();
+  mails.length = 0;
 }
 
 export function fakeConnection(opts: { fail?: boolean } = {}) {

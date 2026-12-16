@@ -3,6 +3,7 @@ import { z, type ZodType } from "zod";
 import { Prisma } from "../generated/prisma/client.js";
 import { logger } from "../lib/logger.js";
 import type { Role } from "../generated/prisma/enums.js";
+import type { Permission } from "./permissions.js";
 
 export class HttpError extends Error {
   constructor(public status: number, message: string, public code?: string) {
@@ -30,6 +31,7 @@ export interface AuthContext {
 export interface BusinessContext extends AuthContext {
   businessId: string;
   role: Role;
+  permissions: Permission[];
 }
 
 declare module "express-serve-static-core" {

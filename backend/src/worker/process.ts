@@ -3,10 +3,12 @@
 import { prisma } from "../db/prisma.js";
 import { logger } from "../lib/logger.js";
 import { isOpen, type WeeklyHours } from "../matching/hours.js";
-import { buildMenuText, decide, type LibraryReply } from "../matching/matcher.js";
+import { buildMenuText, decide, normalize, type LibraryReply } from "../matching/matcher.js";
 import type { MessagingConnection } from "../messaging/types.js";
 import type { ProcessJob } from "../queue/index.js";
+import { notifyNeedsPerson } from "../notifications/index.js";
 import { publish } from "../realtime/events.js";
+import { cancelScheduledForLead } from "../scheduling/cancel.js";
 import { deliverStoredMessage } from "./send.js";
 
 type GetConnection = (businessId: string) => MessagingConnection | undefined;
@@ -41,6 +43,14 @@ export async function processConversation(job: ProcessJob, getConnection: GetCon
   if (pending.length === 0) return;
 
   const settings = await prisma.businessSettings.findUnique({ where: { businessId } });
+  // STOP is honoured whatever the chat's state: auto-reply off, a person handling it, any hour.
+  if (settings && conversation.lead.status !== "OPTED_OUT") {
+    const stop = pending.find((m) => m.messageType === "text" && settings.optOutKeywords.some((k) => normalize(k) === normalize(m.text)));
+    if (stop) {
+      await recordOptOut(businessId, conversation.leadId, conversationId, stop.text.trim(), now);
+      return;
+    }
+  }
   if (!settings?.autoReplyEnabled) return;
   if (conversation.mode !== "AUTO") return; // a person is handling it, or it is waiting for one
   if (conversation.lead.status === "OPTED_OUT") return;
@@ -51,7 +61,7 @@ export async function processConversation(job: ProcessJob, getConnection: GetCon
   const conn = getConnection(businessId);
   const sendAutomated = async (text: string, replyId: string | null) => {
     const message = await prisma.message.create({
-      data: { businessId, conversationId, direction: "OUTBOUND", senderType: "AUTOMATION", text, sendState: "PENDING", replyId },
+      data: { businessId, conversationId, direction: "OUTBOUND", senderType: "AUTOMATION", text, sendState: "PENDING", replyId, costCategory: "AUTO_REPLY" },
     });
     publish(businessId, { type: "message.created", conversationId, messageId: message.id });
     const sent = await deliverStoredMessage(conn, businessId, message.id, { typing: true });
@@ -97,12 +107,7 @@ export async function processConversation(job: ProcessJob, getConnection: GetCon
 
   // Opting out is honoured at any hour.
   if (decision.type === "opt_out") {
-    await prisma.lead.update({
-      where: { id: conversation.leadId },
-      data: { status: "OPTED_OUT", statusSetAt: now, statusSetById: null, statusSetByAutomation: true, followUpDueAt: null },
-    });
-    await prisma.conversationEvent.create({ data: { conversationId, type: "OPTED_OUT", detail: `Customer sent "${decision.keyword}"` } });
-    publish(businessId, { type: "lead.updated", leadId: conversation.leadId, conversationId });
+    await recordOptOut(businessId, conversation.leadId, conversationId, decision.keyword, now);
     return;
   }
 
@@ -160,6 +165,18 @@ export async function processConversation(job: ProcessJob, getConnection: GetCon
   }
 }
 
+/** The customer asked to stop: no automated message of any kind goes to them again. */
+async function recordOptOut(businessId: string, leadId: string, conversationId: string, keyword: string, now: Date) {
+  await prisma.lead.update({
+    where: { id: leadId },
+    data: { status: "OPTED_OUT", optIn: "OPTED_OUT", statusSetAt: now, statusSetById: null, statusSetByAutomation: true, followUpDueAt: null },
+  });
+  await prisma.listMember.deleteMany({ where: { leadId } });
+  await cancelScheduledForLead(businessId, leadId, "OPTED_OUT");
+  await prisma.conversationEvent.create({ data: { conversationId, type: "OPTED_OUT", detail: `Customer sent "${keyword}"` } });
+  publish(businessId, { type: "lead.updated", leadId, conversationId });
+}
+
 async function requestHandoff(businessId: string, conversationId: string, reason: string) {
   await prisma.conversation.update({
     where: { id: conversationId },
@@ -167,6 +184,7 @@ async function requestHandoff(businessId: string, conversationId: string, reason
   });
   await prisma.conversationEvent.create({ data: { conversationId, type: "HANDOFF_REQUESTED", detail: reason } });
   publish(businessId, { type: "conversation.updated", conversationId });
+  await notifyNeedsPerson(businessId, conversationId).catch((err) => logger.error({ err: String(err) }, "notify failed"));
 }
 
 async function logSuppressed(businessId: string, conversationId: string, messageId: string, replyIds: string[]) {

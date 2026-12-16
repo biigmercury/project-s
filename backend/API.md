@@ -353,3 +353,19 @@ The existing single `/whatsapp` routes keep working for the main number.
 | 409 | `conflict` | Any other "can't do that right now" case; `message` is shown to the user as is |
 | 409 | `spend_limit` | A broadcast or follow-up would go over a `BLOCK` limit |
 | 400 | `validation_error` | As before; `message` starts with the field name (`text: ...`) so the form can show it next to the field |
+
+## Where the backend differs from this proposal (built Dec 2026)
+
+Everything above is implemented. These are the places it behaves differently or adds something; the frontend should follow the backend.
+
+- **Roles.** `roleId` is `OWNER`, `MANAGER`, `STAFF` or the id of a custom role. Custom roles are managed at `/roles` (`members:manage`); `members:manage` itself can't be given to a custom role. A pending invite appears in `GET /members` with `status: "INVITED"` and its invite id as `id` (only to people with `members:manage`); the invite id is also what you pass to `/members/:id/resend-invite`, `PATCH` and `DELETE`.
+- **Caps defer, they don't cancel.** When the daily follow-up cap or a broadcast hourly/daily cap is reached, the rest wait for the next open slot. `CAP_REACHED` is therefore never set. Caps are editable at `PATCH /settings/limits` (`followUpDailyCap` needs `followup:schedule`; `broadcastHourlyCap` / `broadcastDailyCap` need `broadcast:send`); they also appear in `GET/PATCH /settings` with `stopLine`.
+- **STOP line.** A follow-up or broadcast whose text has no "stop" gets the business's `stopLine` appended when it is sent. Broadcast creation still rejects text without "STOP" (400 `text: ...`).
+- **Import.** `.csv`, `.xlsx` and `.vcf` only (not `.xls`; ask the user to save as `.xlsx`). A contact who opted out is never re-added to a list. A duplicate in the same file counts as a duplicate. An existing `UNKNOWN` contact imported with `messagedFirst: true` becomes `OPTED_IN`.
+- **Opt-in.** A new lead from a message the customer sent is `OPTED_IN` (`optInSource: "Messaged first"`); a chat the business started from the phone is `UNKNOWN` until the customer writes. Setting a lead to `OPTED_OUT` (or the customer sending STOP) sets `optIn: OPTED_OUT`, cancels scheduled follow-ups and removes the lead from every list.
+- **Sorting.** Built-in, on the server, no outside AI service: a small text classifier trained on generated conversations (`src/sync/`). Opt-out wording is a fixed rule. Confidence under 0.7 goes to `/sync/review`.
+- **Sync needs a relink.** WhatsApp only shares chat history when a phone is linked, so `POST /sync` unlinks the number and shows a new QR (`GET /whatsapp` goes `WAITING_QR`); history arrives after the scan. The UI must say this before the owner starts. Only each chat's last 10 text messages are kept.
+- **Costs are estimates.** Baileys messages cost nothing; `costMinor` on messages, broadcasts and `/billing` is what the same messages would cost on Meta's official API (marketing 86 naira, utility 13 naira, free inside the 24-hour window). `limitAction` is `WARN` until the founder decides; `BLOCK` is implemented (409 `spend_limit` on a new broadcast, and a running broadcast pauses).
+- **Broadcast counts.** `delivered` and `read` stay 0 (the Baileys link here doesn't report receipts); `replied` counts customers who wrote within 7 days of the message.
+- **Numbers.** `GET /whatsapp/numbers` lists the one main number. `POST /whatsapp/numbers` returns 409 until multiple numbers per business are built. `profileName` / `profilePhotoUrl` on `GET /whatsapp` are not returned yet.
+- **New env vars.** `FRONTEND_URL`, `RESEND_API_KEY`, `EMAIL_FROM`, optional Google and VAPID keys (see `.env.example`).

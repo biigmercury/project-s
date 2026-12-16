@@ -3,10 +3,11 @@ import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../../db/prisma.js";
 import { publish } from "../../realtime/events.js";
-import { requireMember } from "../auth.js";
+import { requirePermission } from "../auth.js";
 import { perUser } from "../rateLimit.js";
 import { badRequest, ctx, notFound, param, parse } from "../http.js";
 import { serializeLead } from "../serializers.js";
+import { cancelReasonForStatus, cancelScheduledForLead } from "../../scheduling/cancel.js";
 
 export const leadsRouter = Router({ mergeParams: true });
 
@@ -29,7 +30,7 @@ const patchBody = z
   .partial();
 
 /** Follow-up queue: leads marked Follow-up, soonest due first. */
-leadsRouter.get("/follow-ups", async (req, res) => {
+leadsRouter.get("/follow-ups", requirePermission("followup:view"), async (req, res) => {
   const { businessId, userId } = ctx(req);
   const { assignee } = parse(z.object({ assignee: z.string().optional() }), req.query);
   const leads = await prisma.lead.findMany({
@@ -45,7 +46,7 @@ leadsRouter.get("/follow-ups", async (req, res) => {
 });
 
 /** CSV export of selected leads (ids=a,b,c) or all leads matching ?status=. */
-leadsRouter.get("/export.csv", perUser("export", 3_600_000, 20, "Export limit reached. Try again later."), async (req, res) => {
+leadsRouter.get("/export.csv", requirePermission("lead:export"), perUser("export", 3_600_000, 20, "Export limit reached. Try again later."), async (req, res) => {
   const { businessId, userId } = ctx(req);
   const q = parse(z.object({ ids: z.string().optional(), status: STATUS.optional(), includeMessages: z.enum(["true", "false"]).optional() }), req.query);
   const ids = q.ids?.split(",").filter(Boolean);
@@ -55,10 +56,10 @@ leadsRouter.get("/export.csv", perUser("export", 3_600_000, 20, "Export limit re
     orderBy: { firstContactAt: "asc" },
   });
 
-  const rows: string[][] = [["Name", "WhatsApp name", "Phone", "Status", "Assignee", "Follow-up due", "Courses asked about", "Source", "First contact", "Last message", "Notes"]];
+  const rows: string[][] = [["Name", "WhatsApp name", "Phone", "Status", "Opt-in", "Assignee", "Follow-up due", "Courses asked about", "Source", "First contact", "Last message", "Notes"]];
   for (const l of leads) {
     rows.push([
-      l.name ?? "", l.profileName ?? "", l.phone ?? "", l.status, l.assignee?.name ?? "",
+      l.name ?? "", l.profileName ?? "", l.phone ?? "", l.status, l.optIn, l.assignee?.name ?? "",
       l.followUpDueAt?.toISOString() ?? "", l.interests.join("; "), l.source ?? "",
       l.firstContactAt.toISOString(), l.lastMessageAt?.toISOString() ?? "", l.notes ?? "",
     ]);
@@ -86,7 +87,7 @@ leadsRouter.get("/export.csv", perUser("export", 3_600_000, 20, "Export limit re
  * One chat as a single readable table (FR-14 "selected ... conversation records"):
  * the customer's messages, auto-replies and staff replies, oldest first, in the business's time zone.
  */
-leadsRouter.get("/:leadId/export.csv", perUser("export", 3_600_000, 20, "Export limit reached. Try again later."), async (req, res) => {
+leadsRouter.get("/:leadId/export.csv", requirePermission("lead:export"), perUser("export", 3_600_000, 20, "Export limit reached. Try again later."), async (req, res) => {
   const { businessId, userId } = ctx(req);
   const lead = await load(businessId, param(req, "leadId"));
   const [settings, messages] = await Promise.all([
@@ -123,7 +124,7 @@ leadsRouter.get("/:leadId", async (req, res) => {
   res.json(serializeLead(lead));
 });
 
-leadsRouter.patch("/:leadId", async (req, res) => {
+leadsRouter.patch("/:leadId", requirePermission("lead:update"), async (req, res) => {
   const { businessId, userId } = ctx(req);
   const body = parse(patchBody, req.body);
   const lead = await load(businessId, param(req, "leadId"));
@@ -153,6 +154,7 @@ leadsRouter.patch("/:leadId", async (req, res) => {
       ...(statusChanged
         ? {
             status: body.status,
+            ...(body.status === "OPTED_OUT" ? { optIn: "OPTED_OUT" as const } : {}),
             statusSetById: userId,
             statusSetAt: new Date(),
             statusSetByAutomation: false,
@@ -164,6 +166,9 @@ leadsRouter.patch("/:leadId", async (req, res) => {
     include: leadInclude,
   });
 
+  const endsFollowUps = statusChanged && body.status ? cancelReasonForStatus(body.status) : null;
+  if (endsFollowUps) await cancelScheduledForLead(businessId, lead.id, endsFollowUps);
+  if (statusChanged && body.status === "OPTED_OUT") await prisma.listMember.deleteMany({ where: { leadId: lead.id } });
   const conversation = await prisma.conversation.findUnique({ where: { leadId: lead.id }, select: { id: true } });
   if (conversation) {
     const events = [];
@@ -178,7 +183,7 @@ leadsRouter.patch("/:leadId", async (req, res) => {
 });
 
 /** Owner-only: delete a lead and all its messages (PRD FR-15). */
-leadsRouter.delete("/:leadId", requireMember("OWNER"), async (req, res) => {
+leadsRouter.delete("/:leadId", requirePermission("lead:delete"), async (req, res) => {
   const { businessId, userId } = ctx(req);
   const lead = await load(businessId, param(req, "leadId"));
   await prisma.$transaction([

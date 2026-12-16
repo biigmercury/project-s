@@ -5,13 +5,16 @@ import { prisma } from "../../db/prisma.js";
 import { buildMenuText, decide, normalize, type LibraryReply } from "../../matching/matcher.js";
 import { isValidTimeZone } from "../../matching/hours.js";
 import { publish } from "../../realtime/events.js";
-import { requireMember } from "../auth.js";
-import { badRequest, conflict, ctx, notFound, param, parse } from "../http.js";
+import { requirePermission } from "../auth.js";
+import { badRequest, conflict, ctx, forbidden, notFound, param, parse } from "../http.js";
 
 export const repliesRouter = Router({ mergeParams: true });
 export const settingsRouter = Router({ mergeParams: true });
 
-const owner = requireMember("OWNER");
+const edit = requirePermission("replies:edit");
+const view = requirePermission("replies:view");
+const settingsEdit = requirePermission("settings:edit");
+const settingsView = requirePermission("settings:view");
 
 const keywordList = z
   .array(z.string().trim().min(1).max(60))
@@ -44,7 +47,7 @@ async function assertKeywordsFree(businessId: string, keywords: string[], except
   }
 }
 
-repliesRouter.get("/", async (req, res) => {
+repliesRouter.get("/", view, async (req, res) => {
   const { businessId } = ctx(req);
   const replies = await prisma.reply.findMany({
     where: { businessId },
@@ -54,7 +57,7 @@ repliesRouter.get("/", async (req, res) => {
   res.json({ items: replies.map(serializeReply) });
 });
 
-repliesRouter.post("/", owner, async (req, res) => {
+repliesRouter.post("/", edit, async (req, res) => {
   const { businessId, userId } = ctx(req);
   const body = parse(replyBody, req.body);
   await assertKeywordsFree(businessId, body.keywords);
@@ -77,7 +80,7 @@ repliesRouter.post("/", owner, async (req, res) => {
   res.status(201).json(serializeReply(reply));
 });
 
-repliesRouter.patch("/:replyId", owner, async (req, res) => {
+repliesRouter.patch("/:replyId", edit, async (req, res) => {
   const { businessId, userId } = ctx(req);
   const body = parse(replyBody.partial(), req.body);
   const existing = await prisma.reply.findFirst({ where: { id: param(req, "replyId"), businessId } });
@@ -98,7 +101,7 @@ repliesRouter.patch("/:replyId", owner, async (req, res) => {
 });
 
 /** Set the menu order in one go: { order: [replyId, ...] }. */
-repliesRouter.put("/order", owner, async (req, res) => {
+repliesRouter.put("/order", edit, async (req, res) => {
   const { businessId } = ctx(req);
   const { order } = parse(z.object({ order: z.array(z.string()).min(1) }), req.body);
   const owned = await prisma.reply.count({ where: { businessId, id: { in: order } } });
@@ -108,7 +111,7 @@ repliesRouter.put("/order", owner, async (req, res) => {
   res.status(204).end();
 });
 
-repliesRouter.delete("/:replyId", owner, async (req, res) => {
+repliesRouter.delete("/:replyId", edit, async (req, res) => {
   const { businessId, userId } = ctx(req);
   const existing = await prisma.reply.findFirst({ where: { id: param(req, "replyId"), businessId } });
   if (!existing) throw notFound("Reply not found");
@@ -119,7 +122,7 @@ repliesRouter.delete("/:replyId", owner, async (req, res) => {
 });
 
 /** Reply tester: what would be sent for this message? Sends nothing. */
-repliesRouter.post("/test", async (req, res) => {
+repliesRouter.post("/test", view, async (req, res) => {
   const { businessId } = ctx(req);
   const { text } = parse(z.object({ text: z.string().min(1).max(2000) }), req.body);
   const [settings, replies] = await Promise.all([
@@ -173,19 +176,51 @@ const settingsBody = z
       .partial(),
     afterHoursMode: z.enum(["REPLIES_CONTINUE", "AWAY_ONLY"]),
     afterHoursMessage: z.string().trim().min(1).max(1000),
+    followUpDailyCap: z.number().int().min(1).max(10_000),
+    broadcastHourlyCap: z.number().int().min(1).max(10_000),
+    broadcastDailyCap: z.number().int().min(1).max(100_000),
+    stopLine: z.string().trim().min(5).max(200).refine((t) => /stop/i.test(t), "The line must contain the word STOP"),
     sourceRules: z.array(z.object({ phrase: z.string().trim().min(1).max(60), source: z.string().trim().min(1).max(60) })).max(50),
   })
   .partial();
 
-settingsRouter.get("/", async (req, res) => {
+settingsRouter.get("/", settingsView, async (req, res) => {
   res.json(await prisma.businessSettings.findUniqueOrThrow({ where: { businessId: ctx(req).businessId } }));
 });
 
-settingsRouter.patch("/", owner, async (req, res) => {
+settingsRouter.patch("/", settingsEdit, async (req, res) => {
   const { businessId, userId } = ctx(req);
   const body = parse(settingsBody, req.body);
   const updated = await prisma.businessSettings.update({ where: { businessId }, data: body });
   publish(businessId, { type: "settings.updated" });
   await prisma.auditLog.create({ data: { businessId, actorId: userId, action: "settings.update", target: Object.keys(body).join(",") } });
   res.json(updated);
+});
+
+/**
+ * The sending limits are the one setting the people who send can change: anyone who may
+ * schedule follow-ups can change that cap, anyone who may broadcast can change those.
+ */
+settingsRouter.patch("/limits", async (req, res) => {
+  const { businessId, userId, permissions } = ctx(req);
+  const body = parse(
+    z
+      .object({
+        followUpDailyCap: z.number().int().min(1).max(10_000),
+        broadcastHourlyCap: z.number().int().min(1).max(10_000),
+        broadcastDailyCap: z.number().int().min(1).max(100_000),
+      })
+      .partial(),
+    req.body,
+  );
+  if (body.followUpDailyCap !== undefined && !permissions.includes("followup:schedule")) throw forbidden();
+  if ((body.broadcastHourlyCap !== undefined || body.broadcastDailyCap !== undefined) && !permissions.includes("broadcast:send")) throw forbidden();
+  const updated = await prisma.businessSettings.update({ where: { businessId }, data: body });
+  publish(businessId, { type: "settings.updated" });
+  await prisma.auditLog.create({ data: { businessId, actorId: userId, action: "settings.limits", target: JSON.stringify(body) } });
+  res.json({
+    followUpDailyCap: updated.followUpDailyCap,
+    broadcastHourlyCap: updated.broadcastHourlyCap,
+    broadcastDailyCap: updated.broadcastDailyCap,
+  });
 });

@@ -16,6 +16,9 @@ import { handleInbound } from "./inbound.js";
 import { processConversation } from "./process.js";
 import { runRetention } from "./retention.js";
 import { deliverStoredMessage } from "./send.js";
+import { runDueScheduled } from "../scheduling/dispatcher.js";
+import { finishIdleSyncs } from "../sync/history.js";
+import { runBroadcasts, TICK_SECONDS } from "../scheduling/broadcasts.js";
 
 const manager = new ConnectionManager((businessId, msg) => {
   handleInbound(businessId, msg).catch((err) =>
@@ -47,6 +50,7 @@ const workers = [
     async (job) => {
       const { businessId, action } = job.data;
       if (action === "connect") await manager.connect(businessId);
+      else if (action === "relink") await manager.relinkForHistory(businessId);
       else if (action === "reconnect") await manager.reconnect(businessId);
       else await manager.disconnect(businessId);
     },
@@ -64,6 +68,19 @@ const retention = () => runRetention().catch((err) => logger.error({ err: String
 const retentionStart = setTimeout(retention, 60_000);
 const retentionDaily = setInterval(retention, 24 * 60 * 60_000);
 
+// Scheduled follow-ups: check for due ones every minute (kept in Postgres, so Redis isn't touched).
+const scheduledTick = setInterval(() => {
+  runDueScheduled((id) => manager.get(id)).catch((err) => logger.error({ err: String(err) }, "scheduled run failed"));
+}, 60_000);
+
+const syncTick = setInterval(() => {
+  finishIdleSyncs().catch((err) => logger.error({ err: String(err) }, "sync check failed"));
+}, 30_000);
+
+const broadcastTick = setInterval(() => {
+  runBroadcasts((id) => manager.get(id)).catch((err) => logger.error({ err: String(err) }, "broadcast run failed"));
+}, TICK_SECONDS * 1000);
+
 for (const w of workers) {
   w.on("failed", (job, err) => logger.error({ queue: w.name, jobId: job?.id, err: err.message }, "job failed"));
   // Without a listener, a Redis error (e.g. a quota or connection failure) would
@@ -78,6 +95,9 @@ async function shutdown() {
   logger.info("worker shutting down");
   clearTimeout(retentionStart);
   clearInterval(retentionDaily);
+  clearInterval(scheduledTick);
+  clearInterval(broadcastTick);
+  clearInterval(syncTick);
   await Promise.allSettled(workers.map((w) => w.close()));
   await prisma.$disconnect();
   process.exit(0);

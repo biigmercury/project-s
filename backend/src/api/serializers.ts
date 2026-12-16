@@ -48,6 +48,7 @@ export function serializeLead(l: LeadWithRefs) {
     followUpState: l.status === "FOLLOW_UP" ? followUpState(l.followUpDueAt) : ("NONE" as FollowUpState),
     notes: l.notes,
     interests: l.interests,
+    optIn: l.optIn,
     firstContactAt: l.firstContactAt,
     lastMessageAt: l.lastMessageAt,
   };

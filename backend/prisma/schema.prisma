@@ -29,6 +29,14 @@ model Business {
   keywords     Keyword[]
   replyLogs    ReplyLog[]
   auditLogs    AuditLog[]
+  customRoles  CustomRole[]
+  invites      Invite[]
+  contactLists ContactList[]
+  importBatches ImportBatch[]
+  notifications Notification[]
+  scheduled    ScheduledMessage[]
+  broadcasts   Broadcast[]
+  chatSync     ChatSync?
 }
 
 model BusinessSettings {
@@ -52,7 +60,20 @@ model BusinessSettings {
   afterHoursMessage   String   @default("Thanks for your message. We're currently closed and will get back to you during business hours.")
   // Lead source rules: [{ "phrase": "instagram", "source": "Instagram" }], matched against the first message.
   sourceRules         Json     @default("[]")
+  // v2 sending rules for messages the business starts (follow-ups, broadcasts).
+  followUpDailyCap    Int      @default(20)
+  broadcastHourlyCap  Int      @default(100)
+  broadcastDailyCap   Int      @default(300)
+  stopLine            String   @default("Reply STOP to stop receiving these messages.")
+  currency            String   @default("NGN")
+  spendLimitMinor     Int?
+  spendLimitAction    LimitAction @default(WARN)
   updatedAt           DateTime @updatedAt
+}
+
+enum LimitAction {
+  WARN
+  BLOCK
 }
 
 enum AfterHoursMode {
@@ -62,14 +83,18 @@ enum AfterHoursMode {
 
 enum Role {
   OWNER
+  MANAGER
   STAFF
+  CUSTOM
 }
 
 model User {
   id           String   @id @default(cuid())
   email        String   @unique
   name         String
-  passwordHash String
+  passwordHash String? // null for accounts that only sign in with Google
+  googleId     String?  @unique
+  tourCompletedAt DateTime?
   tokenVersion Int      @default(0) // bump to sign the user out everywhere
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
@@ -81,6 +106,12 @@ model User {
   events           ConversationEvent[]
   statusChanges    Lead[]          @relation("LeadStatusSetBy")
   auditLogs        AuditLog[]
+  passwordResets   PasswordReset[]
+  notifications    Notification[]
+  notificationPrefs NotificationPref[]
+  pushSubscriptions PushSubscription[]
+  scheduledCreated ScheduledMessage[]
+  broadcastsCreated Broadcast[]
 }
 
 model Membership {
@@ -88,11 +119,65 @@ model Membership {
   businessId String
   userId     String
   role       Role
+  customRoleId String?
   createdAt  DateTime @default(now())
   business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
   user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  customRole CustomRole? @relation(fields: [customRoleId], references: [id], onDelete: Restrict)
 
   @@unique([businessId, userId])
+}
+
+// A role the owner builds from a list of permissions. Owner, Manager and Staff are built in (no rows).
+model CustomRole {
+  id          String   @id @default(cuid())
+  businessId  String
+  business    Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  name        String
+  permissions String[]
+  createdAt   DateTime @default(now())
+
+  memberships Membership[]
+  invites     Invite[]
+
+  @@unique([businessId, name])
+}
+
+model Invite {
+  id          String   @id @default(cuid())
+  businessId  String
+  business    Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  email       String
+  role        Role
+  customRoleId String?
+  customRole  CustomRole? @relation(fields: [customRoleId], references: [id], onDelete: Cascade)
+  tokenHash   String   @unique
+  invitedById String?
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+
+  @@unique([businessId, email])
+}
+
+// Sign-up waiting for the emailed code. The business is created once the code is confirmed.
+model PendingSignup {
+  email        String   @id
+  name         String
+  businessName String
+  passwordHash String
+  codeHash     String
+  attempts     Int      @default(0)
+  expiresAt    DateTime
+  lastSentAt   DateTime @default(now())
+}
+
+model PasswordReset {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
 }
 
 // ---------------------------------------------------------------- WhatsApp connection
@@ -158,16 +243,36 @@ model Lead {
   followUpDueAt   DateTime?
   notes           String?
   interests       String[]   // reply titles the customer asked about
+  // v2: may we send this person messages we start? Existing leads messaged us first.
+  optIn           OptIn      @default(OPTED_IN)
+  optInSource     String?
+  optInAt         DateTime?
+  noWhatsApp      Boolean    @default(false) // a send to this number failed because it has no WhatsApp
+  // Chat sync: the sorter's guess, waiting for a person to confirm when it was unsure.
+  needsReview     Boolean    @default(false)
+  suggestedStatus LeadStatus?
+  suggestedConfidence Float?
   firstContactAt  DateTime   @default(now())
   lastMessageAt   DateTime?
   createdAt       DateTime   @default(now())
   updatedAt       DateTime   @updatedAt
 
   conversation    Conversation?
+  listMembers     ListMember[]
+  scheduled       ScheduledMessage[]
+  broadcastRecipients BroadcastRecipient[]
 
   @@unique([businessId, whatsappId])
   @@index([businessId, status])
   @@index([businessId, assigneeId])
+  @@index([businessId, optIn])
+  @@index([businessId, needsReview])
+}
+
+enum OptIn {
+  OPTED_IN
+  UNKNOWN
+  OPTED_OUT
 }
 
 // Declaration order matters: the dashboard sorts by mode descending (needs a person first).
@@ -238,6 +343,8 @@ model Message {
   sendState         SendState
   error             String?
   replyId           String?      // set when an automated reply was sent
+  costCategory      CostCategory?
+  costMinor         Int          @default(0)
   createdAt         DateTime     @default(now())
 
   replyLogs         ReplyLog[]
@@ -255,6 +362,7 @@ enum EventType {
   STATUS_CHANGED
   ASSIGNED
   OPTED_OUT
+  HANDED_BACK
 }
 
 model ConversationEvent {
@@ -342,4 +450,230 @@ model AuditLog {
   createdAt  DateTime @default(now())
 
   @@index([businessId, createdAt])
+}
+
+// ---------------------------------------------------------------- v2: contacts, lists, import
+
+model ContactList {
+  id         String   @id @default(cuid())
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  name       String
+  createdAt  DateTime @default(now())
+
+  members    ListMember[]
+  broadcasts Broadcast[]
+
+  @@unique([businessId, name])
+}
+
+model ListMember {
+  listId    String
+  leadId    String
+  createdAt DateTime    @default(now())
+  list      ContactList @relation(fields: [listId], references: [id], onDelete: Cascade)
+  lead      Lead        @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@id([listId, leadId])
+  @@index([leadId])
+}
+
+// A parsed file waiting for the owner to confirm the import. Expires after 30 minutes.
+model ImportBatch {
+  id          String   @id @default(cuid())
+  businessId  String
+  business    Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  createdById String
+  fileName    String
+  fileType    String
+  rows        Json     // [{ name, phone, status, reason? }]
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+
+  @@index([expiresAt])
+}
+
+// ---------------------------------------------------------------- v2: notifications
+
+enum NotificationType {
+  NEEDS_PERSON
+  HANDED_BACK
+  BROADCAST_DONE
+  IMPORT_DONE
+  SPEND_LIMIT
+}
+
+model Notification {
+  id             String           @id @default(cuid())
+  businessId     String
+  business       Business         @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type           NotificationType
+  conversationId String?
+  text           String
+  createdAt      DateTime         @default(now())
+  readAt         DateTime?
+
+  @@index([userId, businessId, createdAt])
+}
+
+model NotificationPref {
+  businessId    String
+  userId        String
+  user          User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  needsPerson   Boolean @default(true)
+  handedBack    Boolean @default(true)
+  broadcastDone Boolean @default(true)
+  sound         Boolean @default(true)
+
+  @@id([businessId, userId])
+}
+
+model PushSubscription {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+// ---------------------------------------------------------------- v2: scheduled follow-ups
+
+enum ScheduledState {
+  SCHEDULED
+  SENT
+  CANCELLED
+  FAILED
+}
+
+enum CancelReason {
+  REPLIED
+  OPTED_OUT
+  CONVERTED
+  LOST
+  BY_USER
+  CAP_REACHED
+  IGNORED
+}
+
+model ScheduledMessage {
+  id             String         @id @default(cuid())
+  businessId     String
+  business       Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  leadId         String
+  lead           Lead           @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  conversationId String?
+  text           String
+  sendAt         DateTime
+  state          ScheduledState @default(SCHEDULED)
+  cancelReason   CancelReason?
+  createdById    String?
+  createdBy      User?          @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  messageId      String?
+  sentAt         DateTime?
+  createdAt      DateTime       @default(now())
+
+  @@index([state, sendAt])
+  @@index([businessId, leadId])
+}
+
+// ---------------------------------------------------------------- v2: broadcasts and billing
+
+enum BroadcastState {
+  DRAFT
+  SENDING
+  PAUSED
+  DONE
+  FAILED
+}
+
+enum CostCategory {
+  AUTO_REPLY
+  STAFF_REPLY
+  FOLLOW_UP
+  BROADCAST
+  TEMPLATE
+}
+
+model Broadcast {
+  id          String         @id @default(cuid())
+  businessId  String
+  business    Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  name        String
+  text        String
+  templateName String?
+  listId      String?
+  list        ContactList?   @relation(fields: [listId], references: [id], onDelete: SetNull)
+  listName    String?
+  state       BroadcastState @default(DRAFT)
+  scheduledAt DateTime?
+  startedAt   DateTime?
+  finishedAt  DateTime?
+  costMinor   Int            @default(0)
+  createdById String?
+  createdBy   User?          @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime       @default(now())
+
+  recipients  BroadcastRecipient[]
+
+  @@index([businessId, createdAt])
+  @@index([state])
+}
+
+enum RecipientState {
+  PENDING
+  SENT
+  FAILED
+}
+
+model BroadcastRecipient {
+  id          String         @id @default(cuid())
+  broadcastId String
+  broadcast   Broadcast      @relation(fields: [broadcastId], references: [id], onDelete: Cascade)
+  leadId      String
+  lead        Lead           @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  state       RecipientState @default(PENDING)
+  messageId   String?
+  delivered   Boolean        @default(false)
+  read        Boolean        @default(false)
+  replied     Boolean        @default(false)
+  error       String?
+  sentAt      DateTime?
+
+  @@unique([broadcastId, leadId])
+  @@index([broadcastId, state])
+  @@index([leadId, sentAt])
+}
+
+// ---------------------------------------------------------------- v2: chat sync
+
+enum SyncStatus {
+  NOT_STARTED
+  SYNCING
+  SORTING
+  DONE
+  FAILED
+}
+
+enum SortMode {
+  MANUAL
+  AUTOMATIC
+}
+
+model ChatSync {
+  businessId   String     @id
+  business     Business   @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  status       SyncStatus @default(NOT_STARTED)
+  sortMode     SortMode?
+  consentAt    DateTime?
+  chatsFound   Int        @default(0)
+  chatsSorted  Int        @default(0)
+  startedAt    DateTime?
+  finishedAt   DateTime?
+  updatedAt    DateTime   @updatedAt
 }

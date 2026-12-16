@@ -6,7 +6,10 @@ import type { Prisma } from "../../generated/prisma/client.js";
 import { outboundQueue } from "../../queue/index.js";
 import { publish } from "../../realtime/events.js";
 import { perUser } from "../rateLimit.js";
-import { conflict, ctx, notFound, param, parse } from "../http.js";
+import { conflict, ctx, HttpError, notFound, param, parse } from "../http.js";
+import { requirePermission } from "../auth.js";
+import { membersWith, notifyUsers } from "../../notifications/index.js";
+import { cancelScheduledForLead } from "../../scheduling/cancel.js";
 import { displayState, serializeLead, type ConversationWithLead } from "../serializers.js";
 
 export const conversationsRouter = Router({ mergeParams: true });
@@ -21,6 +24,10 @@ const listQuery = z.object({
   since: z.enum(["today", "7d", "30d"]).optional(),
   status: z.enum(STATUSES).optional(),
   state: z.enum(["NEEDS_PERSON", "PERSON_HANDLING", "AUTO_REPLYING", "CLOSED"]).optional(),
+  /** Only leads with this opt-in status. */
+  optIn: z.enum(["OPTED_IN", "UNKNOWN", "OPTED_OUT"]).optional(),
+  /** Only leads in this contact list. */
+  listId: z.string().optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
   cursor: z.string().optional(),
 });
@@ -44,6 +51,8 @@ conversationsRouter.get("/", async (req, res) => {
 
   const leadWhere: Prisma.LeadWhereInput = {};
   if (q.status) leadWhere.status = q.status;
+  if (q.optIn) leadWhere.optIn = q.optIn;
+  if (q.listId) leadWhere.listMembers = { some: { listId: q.listId } };
   if (q.assignee === "me") leadWhere.assigneeId = userId;
   else if (q.assignee === "unassigned") leadWhere.assigneeId = null;
   else if (q.assignee) leadWhere.assigneeId = q.assignee;
@@ -114,7 +123,12 @@ conversationsRouter.get("/summary", async (req, res) => {
 });
 
 conversationsRouter.get("/:conversationId", async (req, res) => {
+  const { userId, permissions } = ctx(req);
   const conversation = await load(req);
+  // Someone else is handling it: only people with view-locked may look (read only).
+  if (isLockedFor(conversation, userId) && !permissions.includes("conversation:view-locked")) {
+    throw new HttpError(403, `${conversation.takenOverBy?.name ?? "Someone"} is handling this chat`, "conversation_locked");
+  }
   const [messages, events] = await Promise.all([
     prisma.message.findMany({
       where: { conversationId: conversation.id },
@@ -154,24 +168,30 @@ conversationsRouter.get("/:conversationId", async (req, res) => {
   res.json({ ...serializeConversation(conversation), timeline });
 });
 
-conversationsRouter.post("/:conversationId/take-over", async (req, res) => {
+conversationsRouter.post("/:conversationId/take-over", requirePermission("conversation:takeover"), async (req, res) => {
   const { userId } = ctx(req);
   const c = await load(req);
   if (c.mode === "HUMAN" && c.takenOverById === userId) return void res.json(serializeConversation(c));
-  const updated = await prisma.conversation.update({
-    where: { id: c.id },
+  // The first person wins: the update only applies while nobody else is handling the chat.
+  const won = await prisma.conversation.updateMany({
+    where: { id: c.id, OR: [{ mode: { not: "HUMAN" } }, { takenOverById: null }, { takenOverById: userId }] },
     data: { mode: "HUMAN", takenOverById: userId, modeChangedAt: new Date() },
-    include: conversationInclude,
   });
+  if (won.count === 0) {
+    const now = await load(req);
+    throw new HttpError(409, `${now.takenOverBy?.name ?? "Someone"} is already handling this chat`, "conversation_taken");
+  }
+  const updated = await prisma.conversation.findUniqueOrThrow({ where: { id: c.id }, include: conversationInclude });
   await prisma.conversationEvent.create({ data: { conversationId: c.id, type: "TAKEN_OVER", actorId: userId } });
   publish(ctx(req).businessId, { type: "conversation.updated", conversationId: c.id });
   res.json(serializeConversation(updated));
 });
 
-conversationsRouter.post("/:conversationId/resume", async (req, res) => {
+conversationsRouter.post("/:conversationId/resume", requirePermission("conversation:takeover"), async (req, res) => {
   const { userId } = ctx(req);
   const c = await load(req);
   if (c.mode === "AUTO") return void res.json(serializeConversation(c));
+  assertHandler(c, userId);
   const updated = await prisma.conversation.update({
     where: { id: c.id },
     data: {
@@ -191,11 +211,12 @@ conversationsRouter.post("/:conversationId/resume", async (req, res) => {
 
 const sendLimit = perUser("send", 60_000, 30, "You're sending messages too quickly. Wait a moment.");
 
-conversationsRouter.post("/:conversationId/messages", sendLimit, async (req, res) => {
+conversationsRouter.post("/:conversationId/messages", requirePermission("conversation:reply"), sendLimit, async (req, res) => {
   const { businessId, userId } = ctx(req);
   const { text } = parse(z.object({ text: z.string().trim().min(1).max(4000) }), req.body);
   const c = await load(req);
   if (c.mode !== "HUMAN") throw conflict("Take over the conversation before replying");
+  assertHandler(c, userId);
   if (c.lead.status === "OPTED_OUT") throw conflict("This customer has opted out of messages");
 
   const message = await prisma.message.create({
@@ -207,10 +228,12 @@ conversationsRouter.post("/:conversationId/messages", sendLimit, async (req, res
       sentById: userId,
       text,
       sendState: "PENDING",
+      costCategory: "STAFF_REPLY",
     },
     include: { sentBy: { select: { id: true, name: true } } },
   });
   await prisma.conversation.update({ where: { id: c.id }, data: { lastMessageAt: new Date() } });
+  await cancelScheduledForLead(businessId, c.leadId, "REPLIED");
   if (c.lead.status === "NEW") {
     await prisma.lead.update({
       where: { id: c.leadId },
@@ -234,9 +257,10 @@ conversationsRouter.post("/:conversationId/messages", sendLimit, async (req, res
 });
 
 /** Retry a failed outbound message. */
-conversationsRouter.post("/:conversationId/messages/:messageId/retry", sendLimit, async (req, res) => {
-  const { businessId } = ctx(req);
+conversationsRouter.post("/:conversationId/messages/:messageId/retry", requirePermission("conversation:reply"), sendLimit, async (req, res) => {
+  const { businessId, userId } = ctx(req);
   const c = await load(req);
+  assertHandler(c, userId);
   const message = await prisma.message.findFirst({
     where: { id: param(req, "messageId"), conversationId: c.id, direction: "OUTBOUND" },
   });
@@ -247,9 +271,10 @@ conversationsRouter.post("/:conversationId/messages/:messageId/retry", sendLimit
   res.status(202).json({ id: message.id, sendState: "PENDING" });
 });
 
-conversationsRouter.post("/:conversationId/close", async (req, res) => {
+conversationsRouter.post("/:conversationId/close", requirePermission("conversation:takeover"), async (req, res) => {
   const { userId } = ctx(req);
   const c = await load(req);
+  assertHandler(c, userId);
   const updated = await prisma.conversation.update({
     where: { id: c.id },
     data: { closedAt: c.closedAt ?? new Date(), mode: "AUTO", takenOverById: null, handoffReason: null },
@@ -260,14 +285,52 @@ conversationsRouter.post("/:conversationId/close", async (req, res) => {
   res.json(serializeConversation(updated));
 });
 
-conversationsRouter.post("/:conversationId/reopen", async (req, res) => {
+conversationsRouter.post("/:conversationId/reopen", requirePermission("conversation:takeover"), async (req, res) => {
   const { userId } = ctx(req);
   const c = await load(req);
+  assertHandler(c, userId);
   const updated = await prisma.conversation.update({ where: { id: c.id }, data: { closedAt: null }, include: conversationInclude });
   if (c.closedAt) await prisma.conversationEvent.create({ data: { conversationId: c.id, type: "REOPENED", actorId: userId } });
   publish(ctx(req).businessId, { type: "conversation.updated", conversationId: c.id });
   res.json(serializeConversation(updated));
 });
+
+/**
+ * Give a chat back to the queue: it goes to "needs a person" and everyone who can take it
+ * is told. The person handling it can do this, and so can the owner (to release a chat).
+ */
+conversationsRouter.post("/:conversationId/hand-back", requirePermission("conversation:takeover"), async (req, res) => {
+  const { businessId, userId, role } = ctx(req);
+  const c = await load(req);
+  if (c.mode !== "HUMAN") throw conflict("Nobody is handling this chat");
+  if (role !== "OWNER") assertHandler(c, userId);
+  const actor = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { name: true } });
+  const updated = await prisma.conversation.update({
+    where: { id: c.id },
+    data: { mode: "NEEDS_PERSON", takenOverById: null, handoffReason: `Handed back by ${actor.name}`, modeChangedAt: new Date() },
+    include: conversationInclude,
+  });
+  await prisma.conversationEvent.create({ data: { conversationId: c.id, type: "HANDED_BACK", actorId: userId } });
+  const who = c.lead.name ?? c.lead.profileName ?? c.lead.phone ?? "A customer";
+  await notifyUsers(businessId, (await membersWith(businessId, "conversation:takeover")).filter((id) => id !== userId), {
+    type: "HANDED_BACK",
+    conversationId: c.id,
+    text: `${actor.name} handed back ${who}`,
+    push: { title: `${who} needs a person`, body: `${actor.name} handed this chat back` },
+  });
+  publish(businessId, { type: "conversation.updated", conversationId: c.id });
+  res.json(serializeConversation(updated));
+});
+
+/** Someone else is handling this chat (a person, not the automation). */
+function isLockedFor(c: ConversationWithLead, userId: string): boolean {
+  return c.mode === "HUMAN" && !!c.takenOverById && c.takenOverById !== userId;
+}
+
+/** Only the person handling a chat may act on it while they're handling it. */
+function assertHandler(c: ConversationWithLead, userId: string): void {
+  if (isLockedFor(c, userId)) throw conflict(`Only ${c.takenOverBy?.name ?? "the person handling it"} can do this while they're handling the chat`);
+}
 
 async function load(req: Parameters<typeof ctx>[0]): Promise<ConversationWithLead> {
   const { businessId } = ctx(req);

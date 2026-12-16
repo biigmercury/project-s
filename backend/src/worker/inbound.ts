@@ -8,6 +8,7 @@ import { detectSource, type SourceRule } from "../matching/hours.js";
 import type { InboundMessage } from "../messaging/types.js";
 import { processQueue } from "../queue/index.js";
 import { publish } from "../realtime/events.js";
+import { cancelScheduledForLead } from "../scheduling/cancel.js";
 
 export async function handleInbound(businessId: string, msg: InboundMessage): Promise<void> {
   const now = new Date();
@@ -30,6 +31,10 @@ export async function handleInbound(businessId: string, msg: InboundMessage): Pr
           phone: msg.phone,
           profileName: msg.profileName,
           source,
+          // Someone who writes to the business first has opted in; one the business wrote to first has not.
+          optIn: msg.fromMe ? "UNKNOWN" : "OPTED_IN",
+          optInSource: msg.fromMe ? null : "Messaged first",
+          optInAt: msg.fromMe ? null : now,
           firstContactAt: msg.receivedAt,
           lastMessageAt: now,
           conversation: { create: { businessId } },
@@ -49,6 +54,8 @@ export async function handleInbound(businessId: string, msg: InboundMessage): Pr
       where: { id: lead.id },
       data: {
         lastMessageAt: now,
+        // An imported or business-started contact who now writes in has opted in.
+        ...(!msg.fromMe && lead.optIn === "UNKNOWN" ? { optIn: "OPTED_IN" as const, optInSource: "Messaged first", optInAt: now } : {}),
         ...(msg.phone && !lead.phone ? { phone: msg.phone } : {}),
         ...(msg.profileName ? { profileName: msg.profileName } : {}),
       },
@@ -109,9 +116,18 @@ export async function handleInbound(businessId: string, msg: InboundMessage): Pr
         data: { status: "ENGAGED", statusSetAt: now, statusSetById: null, statusSetByAutomation: true },
       });
     }
+    // A person is talking to them now, so a scheduled follow-up would talk over them.
+    await cancelScheduledForLead(businessId, lead.id, "REPLIED");
     publish(businessId, { type: "conversation.updated", conversationId: conversation.id });
     return;
   }
+
+  // Anything the customer says ends their scheduled follow-ups, and counts as a reply to a broadcast.
+  await cancelScheduledForLead(businessId, lead.id, "REPLIED");
+  await prisma.broadcastRecipient.updateMany({
+    where: { leadId: lead.id, state: "SENT", replied: false, sentAt: { gte: new Date(now.getTime() - 7 * 86_400_000) } },
+    data: { replied: true },
+  });
 
   // A closed conversation reopens when the customer writes again.
   await prisma.conversation.update({

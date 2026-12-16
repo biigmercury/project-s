@@ -34,3 +34,23 @@ services:
         sync: false
       - key: CORS_ORIGIN # the Vercel site, e.g. https://skillboost.vercel.app
         sync: false
+      # v2. Sign-up codes, invites and password resets are emailed through Resend.
+      - key: FRONTEND_URL # same address as CORS_ORIGIN; used in email links
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM # e.g. "Skillboost <no-reply@yourdomain.com>"
+        sync: false
+      # Optional: Google sign-in and browser push notifications.
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_REDIRECT_URI # https://<api address>/auth/google/callback
+        sync: false
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_SUBJECT # mailto:you@yourdomain.com
+        sync: false

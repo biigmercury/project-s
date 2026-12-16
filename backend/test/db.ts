@@ -5,6 +5,8 @@ import { skillboostReplies } from "../prisma/seed-data/skillboost.js";
 import { resetFakes } from "./fakes.js";
 
 const TABLES = [
+  "BroadcastRecipient", "Broadcast", "ScheduledMessage", "ListMember", "ContactList", "ImportBatch", "ChatSync",
+  "Notification", "NotificationPref", "PushSubscription", "Invite", "PendingSignup", "PasswordReset", "CustomRole",
   "AuditLog", "ReplyLog", "Keyword", "Reply", "ConversationEvent", "Message", "Conversation", "Lead",
   "WhatsAppAuthKey", "WhatsAppConnection", "Membership", "BusinessSettings", "User", "Business",
 ];
@@ -39,6 +41,6 @@ export async function createBusiness(name = "Skillboost", withReplies = true) {
   return business;
 }
 
-export async function addMember(businessId: string, userId: string, role: "OWNER" | "STAFF" = "OWNER") {
+export async function addMember(businessId: string, userId: string, role: "OWNER" | "MANAGER" | "STAFF" = "OWNER") {
   return prisma.membership.create({ data: { businessId, userId, role } });
 }

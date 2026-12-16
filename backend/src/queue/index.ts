@@ -30,7 +30,7 @@ export interface OutboundJob {
 
 export interface ConnectionJob {
   businessId: string;
-  action: "connect" | "disconnect" | "reconnect";
+  action: "connect" | "disconnect" | "reconnect" | "relink";
 }
 
 let redis: Redis | null = null;

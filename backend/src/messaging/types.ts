@@ -29,6 +29,14 @@ export interface InboundMessage {
   receivedAt: Date;
 }
 
+/** A chat WhatsApp shares when a phone is linked (history sync). */
+export interface HistoryChat {
+  chatId: string;
+  phone: string | null;
+  name: string | null;
+  messages: { id: string | null; fromMe: boolean; text: string; at: Date }[];
+}
+
 export interface SendResult {
   providerMessageId: string | null;
 }
@@ -49,4 +57,11 @@ export interface ConnectionHandlers {
   onQr(qrDataUrl: string): void;
   onStatus(status: ConnectionStatus): void;
   onMessage(message: InboundMessage): void;
+  /** A piece of chat history. `done` is true on the last piece. */
+  onHistory?(chats: HistoryChat[], done: boolean): void;
+}
+
+export interface ConnectionOptions {
+  /** Ask WhatsApp for as much chat history as it will give, when the phone links. */
+  syncFullHistory?: boolean;
 }

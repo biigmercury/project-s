@@ -1,7 +1,8 @@
 // One messaging connection per business, owned by the worker process.
 import { prisma } from "../db/prisma.js";
 import { createBaileysConnection } from "../messaging/baileys/connection.js";
-import type { ConnectionStatus, InboundMessage, MessagingConnection } from "../messaging/types.js";
+import type { ConnectionStatus, HistoryChat, InboundMessage, MessagingConnection } from "../messaging/types.js";
+import { finishSync, ingestHistory } from "../sync/history.js";
 import { logger } from "../lib/logger.js";
 import { qrKey, redisConnection } from "../queue/index.js";
 import { publish } from "../realtime/events.js";
@@ -27,6 +28,9 @@ export class ConnectionManager {
       update: {},
     });
 
+    // A chat sync in progress asks WhatsApp for full history when the phone links.
+    const syncing = (await prisma.chatSync.findUnique({ where: { businessId }, select: { status: true } }))?.status === "SYNCING";
+
     const conn = createBaileysConnection(row.id, {
       onQr: (dataUrl) => {
         redisConnection()
@@ -36,7 +40,12 @@ export class ConnectionManager {
       },
       onStatus: (status) => this.saveStatus(businessId, status),
       onMessage: (msg) => this.onMessage(businessId, msg),
-    });
+      onHistory: (chats: HistoryChat[], done: boolean) => {
+        ingestHistory(businessId, chats)
+          .then(() => (done ? finishSync(businessId) : undefined))
+          .catch((err) => logger.error({ businessId, err: String(err) }, "chat sync failed"));
+      },
+    }, { syncFullHistory: syncing });
     this.connections.set(businessId, conn);
     return conn;
   }
@@ -76,6 +85,12 @@ export class ConnectionManager {
       await prisma.whatsAppAuthKey.deleteMany({ where: { connection: { businessId } } });
       await this.saveStatus(businessId, { state: "DISCONNECTED", phone: null });
     }
+  }
+
+  /** Unlink and show a fresh QR, so WhatsApp sends the chat history when the phone links again. */
+  async relinkForHistory(businessId: string) {
+    await this.disconnect(businessId);
+    await this.connect(businessId);
   }
 
   /** Reconnect every business that has a saved session. */

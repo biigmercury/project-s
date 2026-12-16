@@ -12,7 +12,13 @@ export type RealtimeEvent =
   | { type: "lead.deleted"; leadId: string }
   | { type: "connection.updated" }
   | { type: "replies.updated" }
-  | { type: "settings.updated" };
+  | { type: "settings.updated" }
+  | { type: "notification.created" }
+  | { type: "scheduled.updated" }
+  | { type: "broadcast.updated" }
+  | { type: "sync.updated" }
+  | { type: "contacts.updated" }
+  | { type: "members.updated" };
 
 export const channelFor = (businessId: string) => `biz-events:${businessId}`;
 export const CHANNEL_PATTERN = "biz-events:*";

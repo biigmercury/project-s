@@ -1,6 +1,7 @@
 // Baileys transport for one business. Owns exactly one socket at a time, with a
 // reconnect guard and capped backoff so a flapping connection can't stack sockets.
 import makeWASocket, {
+  Browsers,
   DisconnectReason,
   fetchLatestBaileysVersion,
   generateMessageIDV2,
@@ -9,9 +10,10 @@ import makeWASocket, {
 } from "@whiskeysockets/baileys";
 import pino from "pino";
 import QRCode from "qrcode";
-import { parseIncoming, shouldProcess } from "./parse.js";
+import { parseHistory, parseIncoming, shouldProcess } from "./parse.js";
 import type {
   ConnectionHandlers,
+  ConnectionOptions,
   ConnectionStatus,
   MessagingConnection,
   SendResult,
@@ -21,7 +23,7 @@ import { clearAuthState, useDatabaseAuthState } from "./authState.js";
 // Baileys logs benign protocol noise at warn/error; keep it quiet.
 const baileysLogger = pino({ level: "silent" });
 
-export function createBaileysConnection(connectionId: string, handlers: ConnectionHandlers): MessagingConnection {
+export function createBaileysConnection(connectionId: string, handlers: ConnectionHandlers, options: ConnectionOptions = {}): MessagingConnection {
   let sock: WASocket | null = null;
   let connecting = false;
   let manualClose = false;
@@ -44,7 +46,14 @@ export function createBaileysConnection(connectionId: string, handlers: Connecti
 
     const { state, saveCreds } = await useDatabaseAuthState(connectionId);
     const { version } = await fetchLatestBaileysVersion();
-    const socket = makeWASocket({ version, auth: state, logger: baileysLogger, markOnlineOnConnect: false });
+    const socket = makeWASocket({
+      version,
+      auth: state,
+      logger: baileysLogger,
+      markOnlineOnConnect: false,
+      // WhatsApp sends more history to a desktop-style link, and only when this is on.
+      ...(options.syncFullHistory ? { syncFullHistory: true, browser: Browsers.macOS("Desktop") } : {}),
+    });
     sock = socket;
 
     socket.ev.on("creds.update", saveCreds);
@@ -95,6 +104,14 @@ export function createBaileysConnection(connectionId: string, handlers: Connecti
         backoffMs = wait * 2;
         setTimeout(() => connect().catch(() => {}), wait);
       }
+    });
+
+    socket.ev.on("messaging-history.set", ({ chats, contacts, messages, isLatest, progress }) => {
+      if (!handlers.onHistory) return;
+      const names = new Map<string, string>();
+      for (const ct of contacts ?? []) if (ct.id && (ct.name || ct.notify)) names.set(ct.id, (ct.name ?? ct.notify) as string);
+      for (const ch of chats ?? []) if (ch.id && ch.name && !names.has(ch.id)) names.set(ch.id, ch.name);
+      handlers.onHistory(parseHistory(messages ?? [], names), isLatest === true || progress === 100);
     });
 
     socket.ev.on("messages.upsert", ({ messages, type }) => {

@@ -8,9 +8,17 @@ import { errorHandler, HttpError } from "./http.js";
 import { conversationsRouter } from "./routes/conversations.js";
 import { leadsRouter } from "./routes/leads.js";
 import { repliesRouter, settingsRouter } from "./routes/replies.js";
-import { businessesRouter, membersRouter } from "./routes/businesses.js";
+import { businessesRouter } from "./routes/businesses.js";
+import { accountsRouter, invitesRouter } from "./routes/accounts.js";
+import { membersRouter, rolesRouter } from "./routes/team.js";
 import { whatsappRouter } from "./routes/workspace.js";
 import { statsRouter } from "./routes/stats.js";
+import { contactsRouter, listsRouter } from "./routes/contacts.js";
+import { syncRouter } from "./routes/sync.js";
+import { broadcastsRouter } from "./routes/broadcasts.js";
+import { billingRouter } from "./routes/billing.js";
+import { scheduledRouter } from "./routes/scheduled.js";
+import { notificationsRouter, pushRouter } from "./routes/notifications.js";
 import { eventsHandler } from "./sse.js";
 
 export function createApp() {
@@ -34,8 +42,11 @@ export function createApp() {
 
   app.get("/health", (_req, res) => void res.json({ ok: true }));
   app.use("/auth", authRouter);
+  app.use("/auth", accountsRouter);
+  app.use("/invites", invitesRouter);
 
   app.use("/businesses", businessesRouter);
+  app.use("/push", requireAuth, pushRouter);
 
   const business = express.Router({ mergeParams: true });
   business.use(requireAuth, requireMember());
@@ -45,7 +56,15 @@ export function createApp() {
   business.use("/settings", settingsRouter);
   business.use("/whatsapp", whatsappRouter);
   business.use("/members", membersRouter);
+  business.use("/roles", rolesRouter);
   business.use("/stats", statsRouter);
+  business.use("/notifications", notificationsRouter);
+  business.use("/scheduled", scheduledRouter);
+  business.use("/sync", syncRouter);
+  business.use("/broadcasts", broadcastsRouter);
+  business.use("/billing", billingRouter);
+  business.use("/contacts", contactsRouter);
+  business.use("/lists", listsRouter);
   business.get("/events", eventsHandler);
   app.use("/businesses/:businessId", business);
 

@@ -51,7 +51,10 @@ describe("auth", () => {
   it("signs in, returns workspaces and role, and signs out", async () => {
     const w = await world();
     const res = await w.ownerAgent.get("/auth/me").expect(200);
-    expect(res.body.businesses).toEqual([{ id: w.business.id, name: "Skillboost", slug: w.business.slug, role: "OWNER" }]);
+    expect(res.body.businesses).toEqual([
+      expect.objectContaining({ id: w.business.id, name: "Skillboost", slug: w.business.slug, role: "OWNER", roleId: "OWNER", roleName: "Owner" }),
+    ]);
+    expect(res.body.businesses[0].permissions).toContain("members:manage");
     await w.ownerAgent.post("/auth/logout").expect(204);
   });
 
@@ -295,22 +298,19 @@ describe("workspaces and members (FR-01)", () => {
     expect(settings).not.toBeNull();
   });
 
-  it("owner adds staff who can sign in; staff can't manage members", async () => {
+  it("owner invites staff by email; staff can't manage members", async () => {
     const w = await world();
     const base = `/businesses/${w.business.id}/members`;
-    await w.staffAgent.post(base).send({ email: "x@test.local", name: "X", password: "password123" }).expect(403);
-    await w.ownerAgent.post(base).send({ email: "tunde@test.local", name: "Tunde Bello" }).expect(400); // needs a password
-    const added = await w.ownerAgent.post(base).send({ email: "Tunde@Test.local", name: "Tunde Bello", password: "welcome123" }).expect(201);
-    expect(added.body).toMatchObject({ email: "tunde@test.local", role: "STAFF" });
-    await w.ownerAgent.post(base).send({ email: "tunde@test.local", name: "Tunde" }).expect(409);
-    const tunde = await signIn("tunde@test.local", "welcome123");
-    await tunde.get(`/businesses/${w.business.id}/conversations`).expect(200);
+    await w.staffAgent.post(`${base}/invite`).send({ email: "x@test.local", roleId: "STAFF" }).expect(403);
+    const invited = await w.ownerAgent.post(`${base}/invite`).send({ email: "Tunde@Test.local", roleId: "STAFF" }).expect(201);
+    expect(invited.body).toMatchObject({ email: "tunde@test.local", role: "STAFF", status: "INVITED" });
+    await w.ownerAgent.post(`${base}/invite`).send({ email: w.staff.email, roleId: "STAFF" }).expect(409);
   });
 
   it("keeps at least one owner", async () => {
     const w = await world();
     const base = `/businesses/${w.business.id}/members`;
-    await w.ownerAgent.patch(`${base}/${w.owner.id}`).send({ role: "STAFF" }).expect(409);
+    await w.ownerAgent.patch(`${base}/${w.owner.id}`).send({ roleId: "STAFF" }).expect(409);
     await w.ownerAgent.delete(`${base}/${w.owner.id}`).expect(409);
   });
 
@@ -325,17 +325,6 @@ describe("workspaces and members (FR-01)", () => {
     expect(c).toMatchObject({ mode: "NEEDS_PERSON", takenOverById: null });
     expect(c.lead.assigneeId).toBeNull();
     await w.staffAgent.get("/auth/me").expect(401);
-  });
-
-  it("owner can reset a staff password only if they belong to no other business", async () => {
-    const w = await world();
-    const other = await world("Other");
-    const path = `/businesses/${w.business.id}/members/${w.staff.id}/reset-password`;
-    await w.ownerAgent.post(path).send({ password: "reset1234" }).expect(204);
-    await signIn(w.staff.email, "reset1234");
-
-    await addMember(other.business.id, w.staff.id, "OWNER"); // now also in another business
-    await w.ownerAgent.post(path).send({ password: "takeover99" }).expect(403);
   });
 });
 

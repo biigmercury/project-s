@@ -1,5 +1,5 @@
 import type { WAMessage } from "@whiskeysockets/baileys";
-import type { InboundMessage } from "../types.js";
+import type { HistoryChat, InboundMessage } from "../types.js";
 
 /**
  * Turn a raw Baileys message into a provider-neutral one. Direct chats only.
@@ -100,4 +100,21 @@ export function shouldProcess(
   if (ctx.sentByUs) return false; // sent by this system
   if (ctx.ownJid && parsed.chatId === ctx.ownJid) return false; // "message yourself" chat
   return age <= PHONE_MESSAGE_MAX_AGE_MS; // staff typing on the phone, not an old sync
+}
+
+/** Group a history batch into chats. Direct chats only, text only (the sorter reads words). */
+export function parseHistory(messages: WAMessage[], names: Map<string, string>): HistoryChat[] {
+  const byChat = new Map<string, HistoryChat>();
+  for (const msg of messages) {
+    const p = parseIncoming(msg);
+    if (!p || p.messageType !== "text") continue;
+    let chat = byChat.get(p.chatId);
+    if (!chat) {
+      chat = { chatId: p.chatId, phone: p.phone, name: names.get(p.chatId) ?? null, messages: [] };
+      byChat.set(p.chatId, chat);
+    }
+    chat.messages.push({ id: p.providerMessageId, fromMe: p.fromMe, text: p.text, at: p.receivedAt });
+    if (!chat.name && !p.fromMe && p.profileName) chat.name = p.profileName;
+  }
+  return [...byChat.values()];
 }

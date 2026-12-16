@@ -1,6 +1,6 @@
 // Runs in each integration test worker: replace Redis-backed modules with fakes.
 import { vi } from "vitest";
-import { events, jobs, redisStore } from "./fakes.js";
+import { events, jobs, mails, redisStore } from "./fakes.js";
 
 vi.mock("../src/queue/index.js", () => {
   const q = (queue: string) => () => ({
@@ -34,4 +34,8 @@ vi.mock("../src/realtime/events.js", () => ({
   channelFor: (id: string) => `biz-events:${id}`,
   CHANNEL_PATTERN: "biz-events:*",
   publish: (businessId: string, event: unknown) => void events.push({ businessId, event }),
+}));
+
+vi.mock("../src/lib/mailer.js", () => ({
+  sendMail: async (mail: { to: string; subject: string; text: string }) => void mails.push(mail),
 }));
