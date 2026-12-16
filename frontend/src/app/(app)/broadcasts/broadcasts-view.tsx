@@ -217,7 +217,7 @@ function History() {
         <EmptyState
           icon={Megaphone}
           title="No broadcasts yet"
-          description="Send one message to a whole contact list. It shows here with delivered, read and replied counts."
+          description="Send one message to a whole contact list. It shows here with sent and replied counts."
           action={
             <Button
               onClick={() => {
@@ -287,8 +287,8 @@ function BroadcastRow({ b, busy, onToggle }: { b: Broadcast; busy: boolean; onTo
         <dl className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
           {(
             [
-              ["Delivered", c.delivered],
-              ["Read", c.read],
+              // Delivered/read receipts aren't reported by the current WhatsApp link, so only show them once they arrive.
+              ...(c.delivered || c.read ? ([["Delivered", c.delivered], ["Read", c.read]] as const) : []),
               ["Replied", c.replied],
               ["Failed", c.failed],
             ] as const

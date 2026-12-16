@@ -12,7 +12,8 @@ import { Button } from "@/components/ui/button";
 import { Field, inputClass } from "@/components/ui/field";
 import { SectionCard } from "@/components/ui/section-card";
 
-const ACCEPT = ".csv,.txt,.xlsx,.xls,.vcf,text/csv,text/vcard,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+// The backend reads .csv, .xlsx and .vcf (not the old .xls format).
+const ACCEPT = ".csv,.xlsx,.vcf,text/csv,text/vcard,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
 /**
  * Contact import (PRD v4): choose a file → preview what will happen (new,

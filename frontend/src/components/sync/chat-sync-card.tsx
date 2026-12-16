@@ -121,6 +121,9 @@ function SortChoice({ onClose }: { onClose: () => void }) {
         </>
       }
     >
+      <p className="mb-3 rounded-2xl bg-warning-soft p-3 text-sm text-warning">
+        WhatsApp only shares old chats when a phone is linked, so starting a sync unlinks your number and shows a new QR code. Have the business phone ready to scan it (Settings, WhatsApp). Each chat brings its last 10 messages.
+      </p>
       <div className="space-y-3" role="radiogroup" aria-label="Sorting">
         <Choice
           selected={mode === "AUTOMATIC"}
