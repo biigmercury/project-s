@@ -1,5 +1,5 @@
 // In-app notifications and Web Push. One row per person, so each can read and clear their own.
-import webpush from "web-push";
+import * as webpush from "web-push";
 import { env } from "../config/env.js";
 import { prisma } from "../db/prisma.js";
 import type { NotificationType } from "../generated/prisma/enums.js";
