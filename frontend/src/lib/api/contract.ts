@@ -153,7 +153,8 @@ export interface ApiClient {
   completeTour(): Promise<SessionDTO>;
   changePassword(input: { currentPassword: string; newPassword: string }): Promise<void>;
   /** 202: emails a 6-digit code. 409 when the email already has an account. */
-  signUp(input: SignUpInput): Promise<void>;
+  /** Resolves with a session when the server skips the emailed code (email not set up yet); otherwise void and a code is emailed. */
+  signUp(input: SignUpInput): Promise<SessionDTO | void>;
   /** Signs in and creates the business. 400 for a wrong or expired code. */
   verifyEmail(input: { email: string; code: string }): Promise<SessionDTO>;
   resendCode(input: { email: string }): Promise<void>;

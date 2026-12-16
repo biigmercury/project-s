@@ -1,5 +1,6 @@
 import request from "supertest";
 import { beforeEach, describe, expect, it } from "vitest";
+import { env } from "../config/env.js";
 import { prisma } from "../db/prisma.js";
 import { addMember, createBusiness, createUser, resetDb } from "../../test/db.js";
 import { mails } from "../../test/fakes.js";
@@ -73,6 +74,22 @@ describe("sign-up with an emailed code", () => {
     await request(app).post("/auth/signup").send(body).expect(204);
     for (let i = 0; i < 5; i++) await request(app).post("/auth/verify-email").send({ email: "ada@test.local", code: "111111" }).expect(400);
     await request(app).post("/auth/verify-email").send({ email: "ada@test.local", code: codeFrom(lastMail().text) }).expect(400);
+  });
+
+  it("signs in at once with no email when EMAIL_VERIFICATION is off", async () => {
+    env().EMAIL_VERIFICATION = "off";
+    try {
+      const agent = request.agent(app);
+      const res = await agent.post("/auth/signup").send(body).expect(200);
+      expect(res.body.user).toMatchObject({ email: "ada@test.local", name: "Ada Obi" });
+      expect(res.body.businesses[0]).toMatchObject({ name: "Ada Academy", role: "OWNER" });
+      expect(mails).toHaveLength(0);
+      expect(await prisma.pendingSignup.count()).toBe(0);
+      await agent.get("/auth/me").expect(200);
+      await request(app).post("/auth/signup").send(body).expect(409);
+    } finally {
+      env().EMAIL_VERIFICATION = "on";
+    }
   });
 
   it("allows one new code a minute", async () => {

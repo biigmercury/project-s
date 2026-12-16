@@ -16,6 +16,9 @@ const schema = z.object({
   // Where the dashboard lives (links in emails, Google sign-in redirect) and where this API is reached by the browser.
   FRONTEND_URL: z.string().default("http://localhost:3000"),
   // Email (Resend). Without a key, codes and links are only written to the log outside production.
+  // "off" skips the emailed sign-up code: the account is created and signed in at once. Only for
+  // the period before email is set up; turn it back on ("on") as soon as RESEND_API_KEY is in place.
+  EMAIL_VERIFICATION: z.enum(["on", "off"]).default("on"),
   RESEND_API_KEY: z.string().optional(),
   EMAIL_FROM: z.string().default("Skillboost <no-reply@skillboost.local>"),
   // Google sign-in. GOOGLE_REDIRECT_URI is the API's /auth/google/callback as the browser sees it.

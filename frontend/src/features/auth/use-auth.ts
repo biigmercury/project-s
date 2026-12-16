@@ -53,7 +53,13 @@ export function useChangePassword() {
 }
 
 export function useSignUp() {
-  return useMutation({ mutationFn: (input: SignUpInput) => api.signUp(input) });
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: SignUpInput) => api.signUp(input),
+    onSuccess: (session) => {
+      if (session) queryClient.setQueryData(queryKeys.session, session);
+    },
+  });
 }
 
 /** The code from the email signs you in and creates the business. */

@@ -44,6 +44,14 @@ accountsRouter.post("/signup", ipLimit("signup", 3_600_000, 20), async (req, res
   );
   const email = normEmail(body.email);
   if (await prisma.user.findUnique({ where: { email } })) throw new HttpError(409, "email: An account with this email already exists", "conflict");
+  if (env().EMAIL_VERIFICATION === "off") {
+    // No email is set up yet: create the account now and sign in, with no code step.
+    const user = await prisma.user.create({ data: { email, name: body.name, passwordHash: await hashPassword(body.password) } });
+    const business = await createBusinessWithOwner(user.id, body.businessName);
+    await prisma.auditLog.create({ data: { businessId: business.id, actorId: user.id, action: "business.create" } });
+    setSession(res, user);
+    return void res.json(await me(user.id));
+  }
   const { code, hash } = newCode();
   const data = {
     name: body.name,

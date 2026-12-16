@@ -41,6 +41,7 @@ function DetailsStep({ onSent }: { onSent: (fields: Fields) => void }) {
   const [fields, setFields] = useState<Fields>({ name: "", businessName: "", email: "", password: "" });
   const [errors, setErrors] = useState<Partial<Record<keyof Fields, string>>>({});
   const signUp = useSignUp();
+  const router = useRouter();
 
   const set = (key: keyof Fields) => (value: string) => {
     setFields((f) => ({ ...f, [key]: value }));
@@ -58,7 +59,8 @@ function DetailsStep({ onSent }: { onSent: (fields: Fields) => void }) {
     setErrors(next);
     if (Object.keys(next).length) return;
     const input = { ...fields, name: fields.name.trim(), businessName: fields.businessName.trim(), email: fields.email.trim() };
-    signUp.mutate(input, { onSuccess: () => onSent(input) });
+    // A session means the server skipped the emailed code, so go straight in.
+    signUp.mutate(input, { onSuccess: (session) => (session ? router.replace("/onboarding") : onSent(input)) });
   };
 
   const fieldError = isApiError(signUp.error) ? signUp.error.field : null;
