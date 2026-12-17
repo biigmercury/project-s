@@ -174,11 +174,8 @@ function LimitModal({ current, currency, onClose }: { current: number | null; cu
   );
 }
 
-/** Depth of the 3D bars' top face and end cap, in px. */
-const DEPTH = 6;
-
 /**
- * Cost per message type as raised (3D) bars, longest = most spent. Each type
+ * Cost per message type as bars, longest = most spent. Each type
  * gets its own lines for the name, the amount and how it's priced, so big
  * amounts never squeeze into a column.
  */
@@ -208,7 +205,7 @@ function CostBars({
               <p className="min-w-0 text-sm font-medium">{CATEGORY_LABEL[row.category]}</p>
               <p className="shrink-0 text-sm font-semibold tabular-nums">{formatMoney(row.costMinor, currency)}</p>
             </div>
-            <Bar3D pct={pct} label={`${CATEGORY_LABEL[row.category]}: ${formatMoney(row.costMinor, currency)}${share ? `, ${share}% of spend` : ""}`} />
+            <CostBar pct={pct} label={`${CATEGORY_LABEL[row.category]}: ${formatMoney(row.costMinor, currency)}${share ? `, ${share}% of spend` : ""}`} />
             <p className="mt-1.5 text-xs text-ink-muted">
               <span className="tabular-nums">{row.messages.toLocaleString()}</span> {row.messages === 1 ? "message" : "messages"}
               {priceText ? ` · ${priceText}` : ""}
@@ -222,31 +219,16 @@ function CostBars({
   );
 }
 
-/** One raised bar on a raised track: a front face, a lighter top and a darker end, like a block seen from above-right. */
-function Bar3D({ pct, label }: { pct: number; label: string }) {
+/** One flat bar on a light track (the track is the full scale). */
+function CostBar({ pct, label }: { pct: number; label: string }) {
   return (
-    <div role="img" aria-label={label} className="relative mt-2" style={{ paddingTop: DEPTH, paddingRight: DEPTH }}>
-      {/* Track: the full scale, so short bars still read against something. */}
-      <Block widthPct={100} className="bg-surface-3" top="bg-line" side="bg-line-strong" />
+    <div role="img" aria-label={label} className="mt-2 h-3 overflow-hidden rounded-full bg-surface-3">
       {pct ? (
-        <div className="absolute inset-0" style={{ paddingTop: DEPTH, paddingRight: DEPTH }}>
-          <Block
-            widthPct={pct}
-            className="bg-gradient-to-b from-lime to-lime-strong shadow-[0_6px_14px_-8px_rgb(74_106_0/0.6)] motion-safe:animate-[grow-x_700ms_cubic-bezier(0.2,0.8,0.2,1)_backwards] origin-left"
-            top="bg-[color-mix(in_oklab,var(--color-lime)_70%,white)]"
-            side="bg-[color-mix(in_oklab,var(--color-lime-strong)_70%,black)]"
-          />
-        </div>
+        <div
+          className="h-full origin-left rounded-full bg-lime motion-safe:animate-[grow-x_700ms_cubic-bezier(0.2,0.8,0.2,1)_backwards]"
+          style={{ width: `${pct}%` }}
+        />
       ) : null}
-    </div>
-  );
-}
-
-function Block({ widthPct, className, top, side }: { widthPct: number; className: string; top: string; side: string }) {
-  return (
-    <div className={cn("relative h-4 rounded-l-[3px]", className)} style={{ width: `${widthPct}%` }}>
-      <span aria-hidden className={cn("absolute inset-x-0 origin-bottom-left -skew-x-[45deg]", top)} style={{ top: -DEPTH, height: DEPTH }} />
-      <span aria-hidden className={cn("absolute top-0 h-full origin-top-left -skew-y-[45deg]", side)} style={{ right: -DEPTH, width: DEPTH }} />
     </div>
   );
 }
