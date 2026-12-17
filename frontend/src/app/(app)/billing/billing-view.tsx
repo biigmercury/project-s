@@ -99,43 +99,8 @@ export function BillingView() {
             ) : null}
           </SectionCard>
 
-          <SectionCard title="By type of message">
-            <div className="scrollbar-thin overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="text-xs text-ink-muted">
-                  <tr>
-                    <th scope="col" className="py-2 font-medium">
-                      Type
-                    </th>
-                    <th scope="col" className="py-2 text-right font-medium">
-                      Messages
-                    </th>
-                    <th scope="col" className="py-2 text-right font-medium">
-                      Price each
-                    </th>
-                    <th scope="col" className="py-2 text-right font-medium">
-                      Cost
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line">
-                  {b.byCategory.map((row) => {
-                    const price = b.prices.find((p) => p.category === row.category);
-                    return (
-                      <tr key={row.category}>
-                        <th scope="row" className="py-2.5 font-normal">
-                          {CATEGORY_LABEL[row.category]}
-                          {price?.note ? <span className="block text-xs text-ink-subtle">{price.note}</span> : null}
-                        </th>
-                        <td className="py-2.5 text-right tabular-nums">{row.messages.toLocaleString()}</td>
-                        <td className="py-2.5 text-right tabular-nums text-ink-muted">{price ? (price.unitMinor ? formatMoney(price.unitMinor, b.currency) : "Free") : "—"}</td>
-                        <td className="py-2.5 text-right font-medium tabular-nums">{formatMoney(row.costMinor, b.currency)}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+          <SectionCard title="By type of message" description="What each kind of message cost this month.">
+            <CostBars rows={b.byCategory} prices={b.prices} currency={b.currency} />
           </SectionCard>
 
           <SectionCard title="Day by day">
@@ -206,5 +171,82 @@ function LimitModal({ current, currency, onClose }: { current: number | null; cu
         ) : null}
       </form>
     </Modal>
+  );
+}
+
+/** Depth of the 3D bars' top face and end cap, in px. */
+const DEPTH = 6;
+
+/**
+ * Cost per message type as raised (3D) bars, longest = most spent. Each type
+ * gets its own lines for the name, the amount and how it's priced, so big
+ * amounts never squeeze into a column.
+ */
+function CostBars({
+  rows,
+  prices,
+  currency,
+}: {
+  rows: { category: CostCategory; messages: number; costMinor: number }[];
+  prices: { category: CostCategory; unitMinor: number; note: string }[];
+  currency: string;
+}) {
+  const sorted = [...rows].sort((a, b) => b.costMinor - a.costMinor || b.messages - a.messages);
+  const max = Math.max(1, ...rows.map((r) => r.costMinor));
+  const total = rows.reduce((sum, r) => sum + r.costMinor, 0);
+
+  return (
+    <ul className="space-y-5">
+      {sorted.map((row) => {
+        const price = prices.find((p) => p.category === row.category);
+        const pct = row.costMinor ? Math.max(3, (row.costMinor / max) * 100) : 0;
+        const share = total ? Math.round((row.costMinor / total) * 100) : 0;
+        const priceText = price ? (price.unitMinor ? `${formatMoney(price.unitMinor, currency)} each` : "Free") : null;
+        return (
+          <li key={row.category}>
+            <div className="flex items-baseline justify-between gap-3">
+              <p className="min-w-0 text-sm font-medium">{CATEGORY_LABEL[row.category]}</p>
+              <p className="shrink-0 text-sm font-semibold tabular-nums">{formatMoney(row.costMinor, currency)}</p>
+            </div>
+            <Bar3D pct={pct} label={`${CATEGORY_LABEL[row.category]}: ${formatMoney(row.costMinor, currency)}${share ? `, ${share}% of spend` : ""}`} />
+            <p className="mt-1.5 text-xs text-ink-muted">
+              <span className="tabular-nums">{row.messages.toLocaleString()}</span> {row.messages === 1 ? "message" : "messages"}
+              {priceText ? ` · ${priceText}` : ""}
+              {share ? ` · ${share}% of spend` : ""}
+            </p>
+            {price?.note ? <p className="text-xs text-ink-subtle">{price.note}</p> : null}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** One raised bar on a raised track: a front face, a lighter top and a darker end, like a block seen from above-right. */
+function Bar3D({ pct, label }: { pct: number; label: string }) {
+  return (
+    <div role="img" aria-label={label} className="relative mt-2" style={{ paddingTop: DEPTH, paddingRight: DEPTH }}>
+      {/* Track: the full scale, so short bars still read against something. */}
+      <Block widthPct={100} className="bg-surface-3" top="bg-line" side="bg-line-strong" />
+      {pct ? (
+        <div className="absolute inset-0" style={{ paddingTop: DEPTH, paddingRight: DEPTH }}>
+          <Block
+            widthPct={pct}
+            className="bg-gradient-to-b from-lime to-lime-strong shadow-[0_6px_14px_-8px_rgb(74_106_0/0.6)] motion-safe:animate-[grow-x_700ms_cubic-bezier(0.2,0.8,0.2,1)_backwards] origin-left"
+            top="bg-[color-mix(in_oklab,var(--color-lime)_70%,white)]"
+            side="bg-[color-mix(in_oklab,var(--color-lime-strong)_70%,black)]"
+          />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function Block({ widthPct, className, top, side }: { widthPct: number; className: string; top: string; side: string }) {
+  return (
+    <div className={cn("relative h-4 rounded-l-[3px]", className)} style={{ width: `${widthPct}%` }}>
+      <span aria-hidden className={cn("absolute inset-x-0 origin-bottom-left -skew-x-[45deg]", top)} style={{ top: -DEPTH, height: DEPTH }} />
+      <span aria-hidden className={cn("absolute top-0 h-full origin-top-left -skew-y-[45deg]", side)} style={{ right: -DEPTH, width: DEPTH }} />
+    </div>
   );
 }

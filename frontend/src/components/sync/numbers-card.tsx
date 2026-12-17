@@ -39,8 +39,8 @@ export function NumbersCard({ canManage }: { canManage: boolean }) {
       {numbers.data ? (
         <ul className="space-y-2">
           {numbers.data.map((n) => (
-            <li key={n.id} className="flex flex-wrap items-center gap-3 rounded-2xl bg-surface-2 px-3 py-2.5">
-              <span className="flex size-8 items-center justify-center rounded-full bg-surface-3 text-ink-muted">
+            <li key={n.id} className="flex items-start gap-3 rounded-2xl bg-surface-2 px-3 py-3">
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-surface-3 text-ink-muted">
                 <Phone className="size-4" aria-hidden />
               </span>
               <div className="min-w-0 flex-1">
@@ -48,8 +48,9 @@ export function NumbersCard({ canManage }: { canManage: boolean }) {
                 <p className="text-xs text-ink-muted">
                   {n.phone ? formatPhone(n.phone) : "No number linked yet"} · {n.provider === "CLOUD_API" ? "Cloud API" : "WhatsApp Web"}
                 </p>
+                {/* Status on its own line under the number, so a narrow card doesn't squeeze the text. */}
+                <span className={cn("mt-2 inline-flex rounded-full px-3 py-1 text-xs font-medium", STATUS[n.status]?.tone)}>{STATUS[n.status]?.label}</span>
               </div>
-              <span className={cn("rounded-full px-3 py-1 text-xs font-medium", STATUS[n.status]?.tone)}>{STATUS[n.status]?.label}</span>
             </li>
           ))}
         </ul>
