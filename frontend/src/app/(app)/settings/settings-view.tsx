@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState, type FormEvent } from "react";
-import { AlertTriangle, Eye, KeyRound, Plus, RefreshCw, Smartphone, Trash2, Wifi, WifiOff } from "lucide-react";
+import { AlertTriangle, Check, Copy, Eye, KeyRound, Plus, RefreshCw, Smartphone, Trash2, Wifi, WifiOff } from "lucide-react";
 import type { UpdateSettingsInput } from "@/lib/api/contract";
 import { describeError, isApiError } from "@/lib/api/errors";
 import type { BusinessSettings, OpeningHours, Weekday } from "@/lib/api/types";
@@ -198,8 +198,20 @@ function WhatsAppSection({ canManage }: { canManage: boolean }) {
 function LinkByCode({ status, pairingCode, onBack }: { status: string; pairingCode: string | null; onBack: () => void }) {
   const pair = useWhatsAppPair();
   const [phone, setPhone] = useState("");
+  const [copied, setCopied] = useState(false);
   const id = useId();
   const requesting = pair.isPending || (pair.isSuccess && status === "CONNECTING");
+
+  async function copyCode() {
+    if (!pairingCode) return;
+    try {
+      await navigator.clipboard.writeText(pairingCode);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      /* clipboard blocked: the code is still on screen to type */
+    }
+  }
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -210,9 +222,14 @@ function LinkByCode({ status, pairingCode, onBack }: { status: string; pairingCo
     <div className="space-y-4 rounded-2xl border border-line bg-surface-2 p-4">
       {pairingCode ? (
         <div className="space-y-3">
-          <p className="font-mono text-3xl font-semibold tracking-[0.25em]" aria-label={`Link code ${pairingCode.split("").join(" ")}`}>
-            {pairingCode.slice(0, 4)}-{pairingCode.slice(4)}
-          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="font-mono text-3xl font-semibold tracking-[0.25em]" aria-label={`Link code ${pairingCode.split("").join(" ")}`}>
+              {pairingCode.slice(0, 4)}-{pairingCode.slice(4)}
+            </p>
+            <Button size="sm" onClick={() => void copyCode()} icon={copied ? <Check className="size-4" aria-hidden /> : <Copy className="size-4" aria-hidden />}>
+              {copied ? "Copied" : "Copy code"}
+            </Button>
+          </div>
           <ol className="list-decimal space-y-1 pl-5 text-sm text-ink-muted">
             <li>Open WhatsApp on the phone with this number.</li>
             <li>Go to Settings, then Linked devices, then Link a device.</li>
