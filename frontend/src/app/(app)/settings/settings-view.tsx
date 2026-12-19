@@ -86,7 +86,7 @@ function WhatsAppSection({ canManage }: { canManage: boolean }) {
     : c.status === "CONNECTED"
       ? { icon: <Wifi className="size-4" aria-hidden />, label: "Connected", tone: "bg-lime-soft text-lime-text" }
       : c.status === "WAITING_QR"
-        ? { icon: <Smartphone className="size-4" aria-hidden />, label: codeMode ? "Enter the code in WhatsApp" : "Scan the QR code", tone: "bg-warning-soft text-warning" }
+        ? { icon: <Smartphone className="size-4" aria-hidden />, label: codeMode ? "Enter the link code" : "Scan the QR code", tone: "bg-warning-soft text-warning" }
         : c.status === "CONNECTING"
           ? { icon: <RefreshCw className="size-4 animate-spin" aria-hidden />, label: <span className="shimmer-text">Connecting…</span>, tone: "bg-surface-3 text-ink-muted" }
           : { icon: <WifiOff className="size-4" aria-hidden />, label: "Not connected", tone: "bg-danger-soft text-danger-text" };
@@ -131,7 +131,7 @@ function WhatsAppSection({ canManage }: { canManage: boolean }) {
               </div>
               {canManage ? (
                 <Button size="sm" onClick={() => setCodeMode(true)} icon={<KeyRound className="size-4" aria-hidden />}>
-                  Only have one phone? Use a code instead
+                  Can&apos;t scan? Link with phone number
                 </Button>
               ) : null}
             </div>
@@ -156,7 +156,7 @@ function WhatsAppSection({ canManage }: { canManage: boolean }) {
                     Connect a number
                   </Button>
                   <Button size="sm" onClick={() => setCodeMode(true)} icon={<KeyRound className="size-4" aria-hidden />}>
-                    Link with a code instead
+                    Link with phone number
                   </Button>
                 </>
               ) : null}
@@ -227,7 +227,7 @@ function LinkByCode({ status, pairingCode, onBack }: { status: string; pairingCo
         </div>
       ) : (
         <form onSubmit={submit} className="space-y-3">
-          <Field id={`${id}-phone`} label="WhatsApp number to link" hint="With the country code, like +234 801 234 5678." error={pair.isError ? describeError(pair.error) : undefined}>
+          <Field id={`${id}-phone`} label="WhatsApp number" hint="With the country code, like +234 801 234 5678." error={pair.isError ? describeError(pair.error) : undefined}>
             <input
               id={`${id}-phone`}
               type="tel"
@@ -247,7 +247,7 @@ function LinkByCode({ status, pairingCode, onBack }: { status: string; pairingCo
             </p>
           ) : null}
           <Button type="submit" variant="primary" size="sm" loading={pair.isPending} disabled={!phone.trim() || requesting}>
-            {pair.isSuccess ? "Try again" : "Get my code"}
+            {pair.isSuccess ? "Try again" : "Get link code"}
           </Button>
         </form>
       )}
