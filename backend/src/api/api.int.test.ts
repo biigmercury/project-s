@@ -343,6 +343,28 @@ describe("whatsapp and stats", () => {
     expect(res.body).toMatchObject({ status: "WAITING_QR", qr: "data:image/png;base64,AAA" });
   });
 
+  it("links by phone number: owner-only, validates the number, queues it and shows the code", async () => {
+    const w = await world();
+    const base = `/businesses/${w.business.id}/whatsapp`;
+    await w.staffAgent.post(`${base}/pair`).send({ phone: "+234 801 234 5678" }).expect(403);
+    await w.ownerAgent.post(`${base}/pair`).send({ phone: "0801 234 5678" }).expect(400); // no country code
+    await w.ownerAgent.post(`${base}/pair`).send({ phone: "12" }).expect(400);
+    await w.ownerAgent.post(`${base}/pair`).send({ phone: "+234 801 234 5678" }).expect(202);
+    expect(jobs.filter((j) => j.queue === "connection-commands").map((j) => j.data)).toEqual([
+      { businessId: w.business.id, action: "pair", phone: "2348012345678" },
+    ]);
+
+    await prisma.whatsAppConnection.update({ where: { businessId: w.business.id }, data: { status: "WAITING_QR" } });
+    const { redisStore } = await import("../../test/fakes.js");
+    redisStore.set(`wa:pair:${w.business.id}`, "ABCD-1234");
+    const res = await w.staffAgent.get(base).expect(200);
+    expect(res.body).toMatchObject({ status: "WAITING_QR", pairingCode: "ABCD-1234" });
+
+    await prisma.whatsAppConnection.update({ where: { businessId: w.business.id }, data: { status: "CONNECTED" } });
+    await w.ownerAgent.post(`${base}/pair`).send({ phone: "+234 801 234 5678" }).expect(409);
+    expect((await w.staffAgent.get(base).expect(200)).body.pairingCode).toBeNull();
+  });
+
   it("summarizes activity and lists unmatched messages", async () => {
     const w = await world();
     const reply = await prisma.reply.findFirstOrThrow({ where: { businessId: w.business.id, title: "Data Analytics Training" } });

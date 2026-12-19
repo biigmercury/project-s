@@ -90,7 +90,8 @@ Settings fields: `autoReplyEnabled`, `welcomeMenuIntro`, `handoffMessage`, `hand
 ## WhatsApp connection
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/whatsapp` | `{ status, phone, connectedAt, lastError, qr }`. `qr` is an image data URL while `status` is `WAITING_QR` |
+| GET | `/whatsapp` | `{ status, phone, connectedAt, lastError, qr, pairingCode }`. `qr` is an image data URL while `status` is `WAITING_QR`. `pairingCode` is the 8-character code for linking by number (see `POST /whatsapp/pair`), else `null` |
+| POST | `/whatsapp/pair` | Owner only. Body `{ phone }` with country code (`+234 801 234 5678`; spaces and `+` are fine, a leading `0` is rejected with 400). `202`; poll or listen for `connection.updated`, then `GET /whatsapp` shows `pairingCode` within a few seconds while `WAITING_QR`. `409` if a number is already linked. For one-phone users: the person types the code in WhatsApp > Linked devices > Link a device > **Link with phone number instead** |
 | POST | `/whatsapp/connect` / `/disconnect` / `/reconnect` | Owner only |
 
 ## Stats (FR-17)

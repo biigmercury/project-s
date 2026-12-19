@@ -30,7 +30,9 @@ export interface OutboundJob {
 
 export interface ConnectionJob {
   businessId: string;
-  action: "connect" | "disconnect" | "reconnect" | "relink";
+  action: "connect" | "disconnect" | "reconnect" | "relink" | "pair";
+  /** Digits only, with country code. Only for "pair". */
+  phone?: string;
 }
 
 let redis: Redis | null = null;
@@ -65,3 +67,5 @@ export const maintenanceQueue = () => queue<{ task: "retention" }>(QUEUES.mainte
 
 // Latest QR code for a business, written by the worker and read by the API.
 export const qrKey = (businessId: string) => `wa:qr:${businessId}`;
+// Latest link-by-number code for a business, written by the worker and read by the API.
+export const pairKey = (businessId: string) => `wa:pair:${businessId}`;

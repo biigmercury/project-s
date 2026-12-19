@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState, type FormEvent } from "react";
-import { AlertTriangle, Eye, Plus, RefreshCw, Smartphone, Trash2, Wifi, WifiOff } from "lucide-react";
+import { AlertTriangle, Eye, KeyRound, Plus, RefreshCw, Smartphone, Trash2, Wifi, WifiOff } from "lucide-react";
 import type { UpdateSettingsInput } from "@/lib/api/contract";
 import { describeError, isApiError } from "@/lib/api/errors";
 import type { BusinessSettings, OpeningHours, Weekday } from "@/lib/api/types";
@@ -9,7 +9,7 @@ import { MAX_SETTINGS_MESSAGE_LENGTH } from "@/lib/domain/limits";
 import { formatPhone, formatRelativeShort } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { useWorkspace } from "@/lib/session/session-context";
-import { useSettings, useUpdateSettings, useWhatsApp, useWhatsAppAction } from "@/features/settings/use-settings";
+import { useSettings, useUpdateSettings, useWhatsApp, useWhatsAppAction, useWhatsAppPair } from "@/features/settings/use-settings";
 import { Button } from "@/components/ui/button";
 import { ChipsInput } from "@/components/ui/chips-input";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -77,6 +77,8 @@ function WhatsAppSection({ canManage }: { canManage: boolean }) {
   const wa = useWhatsApp();
   const action = useWhatsAppAction();
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
+  // Linking by phone number instead of a QR, for people who only have one phone.
+  const [codeMode, setCodeMode] = useState(false);
   const c = wa.data;
 
   const status = !c
@@ -84,7 +86,7 @@ function WhatsAppSection({ canManage }: { canManage: boolean }) {
     : c.status === "CONNECTED"
       ? { icon: <Wifi className="size-4" aria-hidden />, label: "Connected", tone: "bg-lime-soft text-lime-text" }
       : c.status === "WAITING_QR"
-        ? { icon: <Smartphone className="size-4" aria-hidden />, label: "Scan the QR code", tone: "bg-warning-soft text-warning" }
+        ? { icon: <Smartphone className="size-4" aria-hidden />, label: codeMode ? "Enter the code in WhatsApp" : "Scan the QR code", tone: "bg-warning-soft text-warning" }
         : c.status === "CONNECTING"
           ? { icon: <RefreshCw className="size-4 animate-spin" aria-hidden />, label: <span className="shimmer-text">Connecting…</span>, tone: "bg-surface-3 text-ink-muted" }
           : { icon: <WifiOff className="size-4" aria-hidden />, label: "Not connected", tone: "bg-danger-soft text-danger-text" };
@@ -111,21 +113,32 @@ function WhatsAppSection({ canManage }: { canManage: boolean }) {
             </p>
           ) : null}
 
-          {c.status === "WAITING_QR" ? (
-            <div className="flex flex-col items-start gap-4 sm:flex-row">
-              {c.qr ? (
-                // Data URL from the backend; refreshes about every 20 seconds.
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={c.qr} alt="WhatsApp pairing QR code" className="size-48 rounded-2xl border border-line bg-white p-2" />
-              ) : (
-                <Skeleton className="size-48 rounded-2xl" />
-              )}
-              <ol className="list-decimal space-y-1 pl-5 text-sm text-ink-muted">
-                <li>Open WhatsApp on the test phone.</li>
-                <li>Go to Settings, then Linked devices, then Link a device.</li>
-                <li>Point the phone at this code. It refreshes by itself.</li>
-              </ol>
+          {c.status === "WAITING_QR" && !codeMode ? (
+            <div className="space-y-3">
+              <div className="flex flex-col items-start gap-4 sm:flex-row">
+                {c.qr ? (
+                  // Data URL from the backend; refreshes about every 20 seconds.
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={c.qr} alt="WhatsApp pairing QR code" className="size-48 rounded-2xl border border-line bg-white p-2" />
+                ) : (
+                  <Skeleton className="size-48 rounded-2xl" />
+                )}
+                <ol className="list-decimal space-y-1 pl-5 text-sm text-ink-muted">
+                  <li>Open WhatsApp on the test phone.</li>
+                  <li>Go to Settings, then Linked devices, then Link a device.</li>
+                  <li>Point the phone at this code. It refreshes by itself.</li>
+                </ol>
+              </div>
+              {canManage ? (
+                <Button size="sm" onClick={() => setCodeMode(true)} icon={<KeyRound className="size-4" aria-hidden />}>
+                  Only have one phone? Use a code instead
+                </Button>
+              ) : null}
             </div>
+          ) : null}
+
+          {canManage && codeMode && c.status !== "CONNECTED" ? (
+            <LinkByCode status={c.status} pairingCode={c.pairingCode ?? null} onBack={() => setCodeMode(false)} />
           ) : null}
 
           {c.lastError ? (
@@ -137,10 +150,15 @@ function WhatsAppSection({ canManage }: { canManage: boolean }) {
 
           {canManage ? (
             <div className="flex flex-wrap gap-2">
-              {c.status === "DISCONNECTED" ? (
-                <Button variant="primary" size="sm" loading={action.isPending} onClick={() => action.mutate("connect")}>
-                  Connect a number
-                </Button>
+              {c.status === "DISCONNECTED" && !codeMode ? (
+                <>
+                  <Button variant="primary" size="sm" loading={action.isPending} onClick={() => action.mutate("connect")}>
+                    Connect a number
+                  </Button>
+                  <Button size="sm" onClick={() => setCodeMode(true)} icon={<KeyRound className="size-4" aria-hidden />}>
+                    Link with a code instead
+                  </Button>
+                </>
               ) : null}
               {c.status === "CONNECTED" || c.lastError ? (
                 <Button size="sm" loading={action.isPending && action.variables === "reconnect"} disabled={action.isPending} onClick={() => action.mutate("reconnect")} icon={<RefreshCw className="size-4" aria-hidden />}>
@@ -173,6 +191,70 @@ function WhatsAppSection({ canManage }: { canManage: boolean }) {
         onConfirm={() => action.mutate("disconnect", { onSettled: () => setConfirmDisconnect(false) })}
       />
     </SectionCard>
+  );
+}
+
+/** Link by phone number: for someone with one phone, who can't scan a QR shown on the same screen. */
+function LinkByCode({ status, pairingCode, onBack }: { status: string; pairingCode: string | null; onBack: () => void }) {
+  const pair = useWhatsAppPair();
+  const [phone, setPhone] = useState("");
+  const id = useId();
+  const requesting = pair.isPending || (pair.isSuccess && status === "CONNECTING");
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    if (phone.trim()) pair.mutate(phone.trim());
+  }
+
+  return (
+    <div className="space-y-4 rounded-2xl border border-line bg-surface-2 p-4">
+      {pairingCode ? (
+        <div className="space-y-3">
+          <p className="font-mono text-3xl font-semibold tracking-[0.25em]" aria-label={`Link code ${pairingCode.split("").join(" ")}`}>
+            {pairingCode.slice(0, 4)}-{pairingCode.slice(4)}
+          </p>
+          <ol className="list-decimal space-y-1 pl-5 text-sm text-ink-muted">
+            <li>Open WhatsApp on the phone with this number.</li>
+            <li>Go to Settings, then Linked devices, then Link a device.</li>
+            <li>Tap &ldquo;Link with phone number instead&rdquo; and type this code.</li>
+          </ol>
+          <p className="text-xs text-ink-subtle">The code works for about 2 minutes.</p>
+          {phone.trim() ? (
+            <Button size="sm" loading={pair.isPending} onClick={() => pair.mutate(phone.trim())} icon={<RefreshCw className="size-4" aria-hidden />}>
+              Get a new code
+            </Button>
+          ) : null}
+        </div>
+      ) : (
+        <form onSubmit={submit} className="space-y-3">
+          <Field id={`${id}-phone`} label="WhatsApp number to link" hint="With the country code, like +234 801 234 5678." error={pair.isError ? describeError(pair.error) : undefined}>
+            <input
+              id={`${id}-phone`}
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel"
+              className={inputClass}
+              placeholder="+234 801 234 5678"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              aria-invalid={pair.isError || undefined}
+            />
+          </Field>
+          {requesting ? (
+            <p role="status" className="flex items-center gap-2 text-sm text-ink-muted">
+              <RefreshCw className="size-4 animate-spin" aria-hidden />
+              Getting your code…
+            </p>
+          ) : null}
+          <Button type="submit" variant="primary" size="sm" loading={pair.isPending} disabled={!phone.trim() || requesting}>
+            {pair.isSuccess ? "Try again" : "Get my code"}
+          </Button>
+        </form>
+      )}
+      <Button size="sm" onClick={onBack}>
+        Scan a QR instead
+      </Button>
+    </div>
   );
 }
 

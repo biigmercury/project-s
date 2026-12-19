@@ -29,6 +29,8 @@ export function createBaileysConnection(connectionId: string, handlers: Connecti
   let manualClose = false;
   let backoffMs = 1000;
   let current: ConnectionStatus = { state: "DISCONNECTED", phone: null };
+  // Set while the person is linking by phone number instead of scanning the QR.
+  let pairingPhone: string | null = null;
   // Ids of messages this system sent, so their echoes aren't recorded as "sent from the phone".
   const ownSends = new Map<string, number>();
   const OWN_SEND_TTL_MS = 10 * 60_000;
@@ -55,12 +57,23 @@ export function createBaileysConnection(connectionId: string, handlers: Connecti
       ...(options.syncFullHistory ? { syncFullHistory: true, browser: Browsers.macOS("Desktop") } : {}),
     });
     sock = socket;
+    let pairingRequested = false;
 
     socket.ev.on("creds.update", saveCreds);
 
     socket.ev.on("connection.update", async ({ connection, lastDisconnect, qr }) => {
       if (qr) {
         setStatus({ state: "WAITING_QR" });
+        // A QR means this socket is ready to be linked. Ask for the number code once per socket.
+        if (pairingPhone && !pairingRequested && !socket.authState.creds.registered) {
+          pairingRequested = true;
+          try {
+            handlers.onPairingCode?.(await socket.requestPairingCode(pairingPhone));
+          } catch {
+            pairingRequested = false;
+            setStatus({ state: "WAITING_QR", error: "Couldn't get a link code. Check the number and try again." });
+          }
+        }
         try {
           handlers.onQr(await QRCode.toDataURL(qr, { margin: 1, width: 320 }));
         } catch {
@@ -71,6 +84,7 @@ export function createBaileysConnection(connectionId: string, handlers: Connecti
       if (connection === "open") {
         connecting = false;
         backoffMs = 1000;
+        pairingPhone = null;
         const me = socket.user?.id?.split(":")[0]?.split("@")[0];
         setStatus({ state: "CONNECTED", phone: me ? `+${me}` : null, error: undefined });
       }
@@ -142,8 +156,16 @@ export function createBaileysConnection(connectionId: string, handlers: Connecti
     }
     sock = null;
     connecting = false;
+    pairingPhone = null;
     await clearAuthState(connectionId);
     setStatus({ state: "DISCONNECTED", phone: null, error: undefined });
+  }
+
+  /** Restart the socket so its next QR moment also asks WhatsApp for a code for this number. */
+  async function pair(phone: string): Promise<void> {
+    if (current.state === "CONNECTED") throw new Error("This number is already linked");
+    pairingPhone = phone.replace(/\D/g, "");
+    await reconnect();
   }
 
   async function reconnect(): Promise<void> {
@@ -175,5 +197,5 @@ export function createBaileysConnection(connectionId: string, handlers: Connecti
     }
   }
 
-  return { connect, disconnect, reconnect, send, setTyping, status: () => current };
+  return { connect, disconnect, reconnect, pair, send, setTyping, status: () => current };
 }

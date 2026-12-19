@@ -34,6 +34,16 @@ export function useWhatsApp() {
   });
 }
 
+/** Link by phone number instead of a QR; the code then arrives on the polled connection. */
+export function useWhatsAppPair() {
+  const { businessId } = useWorkspace();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (phone: string) => api.pairWhatsApp(businessId, phone),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.whatsapp(businessId) }),
+  });
+}
+
 export function useWhatsAppAction() {
   const { businessId } = useWorkspace();
   const queryClient = useQueryClient();

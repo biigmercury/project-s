@@ -204,6 +204,9 @@ export const httpClient: ApiClient = {
   whatsAppAction: async (b, action) => {
     await request(`${biz(b)}/whatsapp/${action}`, json("POST"));
   },
+  pairWhatsApp: async (b, phone) => {
+    await request(`${biz(b)}/whatsapp/pair`, json("POST", { phone }));
+  },
 
   getStats: (b, period) => request(`${biz(b)}/stats${qs({ period })}`),
   listUnmatched: (b, limit) => request(`${biz(b)}/stats/unmatched${qs({ limit })}`),

@@ -271,6 +271,8 @@ export interface ApiClient {
   // WhatsApp connection (actions are owner only) ------------------------------
   getWhatsApp(businessId: string): Promise<WhatsAppConnection>;
   whatsAppAction(businessId: string, action: "connect" | "disconnect" | "reconnect"): Promise<void>;
+  /** Link by phone number instead of a QR (for people with one phone). The code then appears on `getWhatsApp().pairingCode`. */
+  pairWhatsApp(businessId: string, phone: string): Promise<void>;
 
   // Stats ------------------------------------------------------------------
   getStats(businessId: string, period: StatsPeriod): Promise<Stats>;

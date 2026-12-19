@@ -21,6 +21,7 @@ export function fakeConnection(opts: { fail?: boolean } = {}) {
     connect: async () => {},
     disconnect: async () => {},
     reconnect: async () => {},
+    pair: async () => {},
     setTyping: async () => {},
     status: () => ({ state: "CONNECTED", phone: "+2340000000000" }),
     send: async (chatId, text) => {

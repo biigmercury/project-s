@@ -4,10 +4,12 @@ import { createBaileysConnection } from "../messaging/baileys/connection.js";
 import type { ConnectionStatus, HistoryChat, InboundMessage, MessagingConnection } from "../messaging/types.js";
 import { finishSync, ingestHistory } from "../sync/history.js";
 import { logger } from "../lib/logger.js";
-import { qrKey, redisConnection } from "../queue/index.js";
+import { pairKey, qrKey, redisConnection } from "../queue/index.js";
 import { publish } from "../realtime/events.js";
 
 const QR_TTL_SECONDS = 60;
+// A link code stays valid in WhatsApp for about two minutes.
+const PAIR_TTL_SECONDS = 120;
 
 export class ConnectionManager {
   private connections = new Map<string, MessagingConnection>();
@@ -38,6 +40,12 @@ export class ConnectionManager {
           .then(() => publish(businessId, { type: "connection.updated" }))
           .catch(() => {});
       },
+      onPairingCode: (code) => {
+        redisConnection()
+          .set(pairKey(businessId), code, "EX", PAIR_TTL_SECONDS)
+          .then(() => publish(businessId, { type: "connection.updated" }))
+          .catch(() => {});
+      },
       onStatus: (status) => this.saveStatus(businessId, status),
       onMessage: (msg) => this.onMessage(businessId, msg),
       onHistory: (chats: HistoryChat[], done: boolean) => {
@@ -51,7 +59,7 @@ export class ConnectionManager {
   }
 
   private async saveStatus(businessId: string, status: ConnectionStatus) {
-    if (status.state !== "WAITING_QR") await redisConnection().del(qrKey(businessId)).catch(() => {});
+    if (status.state !== "WAITING_QR") await redisConnection().del(qrKey(businessId), pairKey(businessId)).catch(() => {});
     await prisma.whatsAppConnection
       .update({
         where: { businessId },
@@ -69,6 +77,12 @@ export class ConnectionManager {
 
   async connect(businessId: string) {
     await (await this.ensure(businessId)).connect();
+  }
+
+  /** Link by phone number: show a code to type into WhatsApp instead of a QR to scan. */
+  async pair(businessId: string, phone: string) {
+    await redisConnection().del(pairKey(businessId)).catch(() => {});
+    await (await this.ensure(businessId)).pair(phone);
   }
 
   async reconnect(businessId: string) {

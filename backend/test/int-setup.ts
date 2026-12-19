@@ -27,6 +27,7 @@ vi.mock("../src/queue/index.js", () => {
     connectionQueue: q("connection-commands"),
     maintenanceQueue: q("maintenance"),
     qrKey: (id: string) => `wa:qr:${id}`,
+    pairKey: (id: string) => `wa:pair:${id}`,
   };
 });
 

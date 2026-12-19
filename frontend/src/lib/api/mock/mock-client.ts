@@ -107,6 +107,8 @@ async function respond<T>(produce: () => T): Promise<T> {
 const badRequest = (message: string) => new ApiError(400, "VALIDATION_FAILED", message);
 const conflict = (message: string) => new ApiError(409, "CONFLICT", message);
 const notFound = (message = "Not found") => new ApiError(404, "NOT_FOUND", message);
+// Link-by-number codes in the mock, per business.
+const pairingCodes = new Map<string, string>();
 
 function me(): MockUser {
   const user = db.users.find((u) => u.id === signedInUserId());
@@ -919,6 +921,7 @@ export const mockClient: ApiClient = {
         connectedAt: c.connectedAt,
         lastError: c.lastError,
         qr: c.status === "WAITING_QR" ? fakeQr() : null,
+        pairingCode: c.status === "WAITING_QR" ? (pairingCodes.get(businessId) ?? null) : null,
         profileName: c.status === "CONNECTED" ? (business?.name ?? null) : null,
         profilePhotoUrl: null,
       };
@@ -940,6 +943,25 @@ export const mockClient: ApiClient = {
         if (action === "reconnect" && c.phone) Object.assign(c, { status: "CONNECTED", connectedAt: nowIso() });
         else c.status = "WAITING_QR";
       }, 1200);
+    }),
+
+  pairWhatsApp: (businessId, phone) =>
+    respond(() => {
+      requireMember(businessId, "connection:manage");
+      const digits = phone.replace(/\D/g, "");
+      if (digits.length < 8 || digits.length > 15 || digits.startsWith("0")) {
+        throw badRequest("Enter the number with its country code, like +234 801 234 5678");
+      }
+      const c = db.connections.find((x) => x.businessId === businessId)!;
+      if (c.status === "CONNECTED") throw conflict("A WhatsApp number is already linked. Unlink it first.");
+      pairingCodes.delete(businessId);
+      c.status = "CONNECTING";
+      c.lastError = null;
+      setTimeout(() => {
+        if (c.status !== "CONNECTING") return;
+        c.status = "WAITING_QR";
+        pairingCodes.set(businessId, "K7Q2M9XP");
+      }, 1500);
     }),
 
   // Stats --------------------------------------------------------------------------

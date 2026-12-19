@@ -48,8 +48,9 @@ const workers = [
   new Worker<ConnectionJob>(
     QUEUES.connection,
     async (job) => {
-      const { businessId, action } = job.data;
+      const { businessId, action, phone } = job.data;
       if (action === "connect") await manager.connect(businessId);
+      else if (action === "pair" && phone) await manager.pair(businessId, phone);
       else if (action === "relink") await manager.relinkForHistory(businessId);
       else if (action === "reconnect") await manager.reconnect(businessId);
       else await manager.disconnect(businessId);

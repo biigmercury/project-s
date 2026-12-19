@@ -47,6 +47,12 @@ export interface MessagingConnection {
   disconnect(): Promise<void>;
   /** Drop and re-open the socket, keeping the saved session. */
   reconnect(): Promise<void>;
+  /**
+   * Link by phone number instead of a QR code: the person types the code that arrives
+   * through `onPairingCode` into WhatsApp > Linked devices > Link with phone number.
+   * `phone` is digits only, with the country code (no +).
+   */
+  pair(phone: string): Promise<void>;
   send(chatId: string, text: string): Promise<SendResult>;
   /** Best-effort typing indicator. */
   setTyping(chatId: string, typing: boolean): Promise<void>;
@@ -55,6 +61,8 @@ export interface MessagingConnection {
 
 export interface ConnectionHandlers {
   onQr(qrDataUrl: string): void;
+  /** The 8-character code to type into WhatsApp when linking by phone number. */
+  onPairingCode?(code: string): void;
   onStatus(status: ConnectionStatus): void;
   onMessage(message: InboundMessage): void;
   /** A piece of chat history. `done` is true on the last piece. */
