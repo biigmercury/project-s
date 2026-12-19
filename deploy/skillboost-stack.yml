@@ -1,0 +1,61 @@
+# Skillboost on the shared VPS, as its own Docker Swarm stack next to the existing services.
+#   docker build -t skillboost-api:1 ./backend
+#   docker stack deploy -c deploy/skillboost-stack.yml skillboost
+# Secrets are NOT in this file: create them first on the server (see deploy/README.md).
+# Traefik (already on the `easypanel` network) routes api.<domain> to `api` using
+# deploy/traefik-skillboost.yaml; this stack opens no public ports of its own.
+version: "3.8"
+
+services:
+  db:
+    image: postgres:18 # same major version as the Neon database it was copied from
+    environment:
+      POSTGRES_DB: skillboost
+      POSTGRES_USER: skillboost
+      POSTGRES_PASSWORD_FILE: /run/secrets/sb_db_password
+    secrets: [sb_db_password]
+    volumes:
+      - sb_pgdata:/var/lib/postgresql # Postgres 18+ images keep their data under this path
+    networks: [sb_internal]
+    deploy:
+      replicas: 1
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - sb_redisdata:/data
+    networks: [sb_internal]
+    deploy:
+      replicas: 1
+
+  api:
+    image: skillboost-api:1
+    env_file: [/etc/skillboost/api.env] # DATABASE_URL, REDIS_URL, ENCRYPTION_KEY, JWT_SECRET, CORS_ORIGIN, ... (root-only file)
+    environment:
+      NODE_ENV: production
+      API_PORT: "4000"
+      TRUST_PROXY_HOPS: "3" # Vercel rewrite + Traefik (+ one spare)
+    networks: [sb_internal, easypanel]
+    deploy:
+      # Starts OFF on purpose: while Render still runs the same WhatsApp connection, a second
+      # live copy would fight it. At cutover: stop Render first, then
+      #   docker service scale skillboost_api=1
+      # Never above 1: one process owns the WhatsApp connections.
+      replicas: 0
+      restart_policy:
+        condition: any
+
+networks:
+  sb_internal:
+    driver: overlay
+  easypanel:
+    external: true
+
+volumes:
+  sb_pgdata:
+  sb_redisdata:
+
+secrets:
+  sb_db_password:
+    external: true

@@ -1,0 +1,20 @@
+# Extra Traefik route for Skillboost. Copy to /etc/easypanel/traefik/config/skillboost.yaml
+# (a NEW file: the existing main.yaml is not touched). Replace api.lagosaischool.com with the real host.
+http:
+  routers:
+    skillboost-api-http:
+      rule: "Host(`api.lagosaischool.com`)"
+      entryPoints: [http]
+      middlewares: [redirect-to-https]
+      service: skillboost-api
+    skillboost-api-https:
+      rule: "Host(`api.lagosaischool.com`)"
+      entryPoints: [https]
+      tls:
+        certResolver: letsencrypt
+      service: skillboost-api
+  services:
+    skillboost-api:
+      loadBalancer:
+        servers:
+          - url: "http://skillboost_api:4000"
