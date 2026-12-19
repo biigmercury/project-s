@@ -30,7 +30,7 @@ services:
       replicas: 1
 
   api:
-    image: skillboost-api:1
+    image: skillboost-api:2
     env_file: [/etc/skillboost/api.env] # DATABASE_URL, REDIS_URL, ENCRYPTION_KEY, JWT_SECRET, CORS_ORIGIN, ... (root-only file)
     environment:
       NODE_ENV: production
