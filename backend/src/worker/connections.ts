@@ -71,7 +71,7 @@ export class ConnectionManager {
         },
       })
       .catch((err) => logger.error({ businessId, err: String(err) }, "saving connection status failed"));
-    logger.info({ businessId, state: status.state }, "whatsapp connection status");
+    logger.info({ businessId, state: status.state, error: status.error }, "whatsapp connection status");
     publish(businessId, { type: "connection.updated" });
   }
 

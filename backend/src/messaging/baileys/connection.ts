@@ -40,14 +40,43 @@ export function createBaileysConnection(connectionId: string, handlers: Connecti
     handlers.onStatus(current);
   };
 
+  // The one pending retry, so a disconnect or reconnect can cancel it. A stray timer would
+  // otherwise open a second socket for the same number and the two would keep kicking each other off.
+  let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  const clearRetry = () => {
+    if (retryTimer) clearTimeout(retryTimer);
+    retryTimer = null;
+  };
+  const scheduleConnect = (ms: number) => {
+    clearRetry();
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+      connect().catch(() => {});
+    }, ms);
+  };
+
   async function connect(): Promise<void> {
     if (connecting || current.state === "CONNECTED") return;
+    clearRetry();
     connecting = true;
     manualClose = false;
     setStatus({ state: "CONNECTING" });
 
-    const { state, saveCreds } = await useDatabaseAuthState(connectionId);
-    const { version } = await fetchLatestBaileysVersion();
+    let auth: Awaited<ReturnType<typeof useDatabaseAuthState>>;
+    let version: Awaited<ReturnType<typeof fetchLatestBaileysVersion>>["version"];
+    try {
+      auth = await useDatabaseAuthState(connectionId);
+      version = (await fetchLatestBaileysVersion()).version;
+    } catch (err) {
+      // Don't stay on "Connecting…" forever: report it and try again shortly.
+      connecting = false;
+      setStatus({ state: "DISCONNECTED", error: err instanceof Error ? err.message : "Couldn't start the WhatsApp connection" });
+      const wait = Math.min(backoffMs, 30_000);
+      backoffMs = wait * 2;
+      scheduleConnect(wait);
+      return;
+    }
+    const { state, saveCreds } = auth;
     const socket = makeWASocket({
       version,
       auth: state,
@@ -111,12 +140,12 @@ export function createBaileysConnection(connectionId: string, handlers: Connecti
           sock = null;
           await clearAuthState(connectionId).catch(() => {});
           setStatus({ state: "DISCONNECTED", phone: null, error: "Logged out from the phone" });
-          setTimeout(() => connect().catch(() => {}), 1000);
+          scheduleConnect(1000);
           return;
         }
         const wait = Math.min(backoffMs, 30_000);
         backoffMs = wait * 2;
-        setTimeout(() => connect().catch(() => {}), wait);
+        scheduleConnect(wait);
       }
     });
 
@@ -144,6 +173,7 @@ export function createBaileysConnection(connectionId: string, handlers: Connecti
 
   async function disconnect(): Promise<void> {
     manualClose = true;
+    clearRetry();
     try {
       await sock?.logout();
     } catch {
@@ -170,6 +200,7 @@ export function createBaileysConnection(connectionId: string, handlers: Connecti
 
   async function reconnect(): Promise<void> {
     manualClose = true;
+    clearRetry();
     try {
       sock?.end(new Error("manual reconnect"));
     } catch {
