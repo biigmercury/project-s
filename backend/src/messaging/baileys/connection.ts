@@ -83,7 +83,8 @@ export function createBaileysConnection(connectionId: string, handlers: Connecti
       logger: baileysLogger,
       markOnlineOnConnect: false,
       // WhatsApp sends more history to a desktop-style link, and only when this is on.
-      ...(options.syncFullHistory ? { syncFullHistory: true, browser: Browsers.macOS("Desktop") } : {}),
+      // Not macOS("Desktop"): WhatsApp now closes that connection at once ("Connection Terminated").
+      ...(options.syncFullHistory ? { syncFullHistory: true, browser: Browsers.windows("Desktop") } : {}),
     });
     sock = socket;
     let pairingRequested = false;
