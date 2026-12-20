@@ -28,6 +28,15 @@ export function useStartSync() {
   });
 }
 
+export function useCancelSync() {
+  const { businessId } = useWorkspace();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.cancelSync(businessId),
+    onSuccess: (data) => queryClient.setQueryData(queryKeys.sync(businessId), data),
+  });
+}
+
 export function useReview(enabled = true) {
   const { businessId } = useWorkspace();
   return useQuery({

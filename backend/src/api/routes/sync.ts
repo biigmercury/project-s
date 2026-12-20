@@ -60,6 +60,17 @@ syncRouter.post("/", async (req, res) => {
   res.status(202).json(await summary(businessId));
 });
 
+syncRouter.post("/cancel", async (req, res) => {
+  const { businessId, userId } = ctx(req);
+  const sync = await prisma.chatSync.findUnique({ where: { businessId } });
+  if (sync && (sync.status === "SYNCING" || sync.status === "SORTING")) {
+    await prisma.chatSync.update({ where: { businessId }, data: { status: sync.finishedAt ? "DONE" : "NOT_STARTED" } });
+    await prisma.auditLog.create({ data: { businessId, actorId: userId, action: "sync.cancel" } });
+    publish(businessId, { type: "sync.updated" });
+  }
+  res.json(await summary(businessId));
+});
+
 syncRouter.get("/review", async (req, res) => {
   const { businessId } = ctx(req);
   const leads = await prisma.lead.findMany({

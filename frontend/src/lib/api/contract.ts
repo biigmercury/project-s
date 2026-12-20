@@ -233,6 +233,7 @@ export interface ApiClient {
   // Chat sync and sorting (owner) -------------------------------------------------
   getSync(businessId: string): Promise<ChatSync>;
   startSync(businessId: string, input: { sortMode: SortMode; consent: boolean }): Promise<ChatSync>;
+  cancelSync(businessId: string): Promise<ChatSync>;
   listReview(businessId: string): Promise<{ items: ReviewItem[] }>;
   resolveReview(businessId: string, leadId: string, input: { status: LeadStatus }): Promise<void>;
 

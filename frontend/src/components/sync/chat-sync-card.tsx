@@ -8,7 +8,7 @@ import type { LeadStatus, SortMode } from "@/lib/api/types";
 import { LEAD_STATUS_LABEL, LEAD_STATUSES } from "@/lib/domain/lead-status";
 import { formatPhone, formatRelativeShort } from "@/lib/format";
 import { cn } from "@/lib/cn";
-import { useResolveReview, useReview, useStartSync, useSync } from "@/features/sync/use-sync";
+import { useCancelSync, useResolveReview, useReview, useStartSync, useSync } from "@/features/sync/use-sync";
 import { useWhatsApp } from "@/features/settings/use-settings";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
@@ -27,6 +27,9 @@ export function ChatSyncCard({ canManage }: { canManage: boolean }) {
   const s = sync.data;
   const running = s?.status === "SYNCING" || s?.status === "SORTING";
   const connected = wa.data?.status === "CONNECTED";
+  const cancel = useCancelSync();
+  // The number is unlinked on purpose at the start of a sync; it needs one more scan.
+  const waitingForScan = s?.status === "SYNCING" && !connected;
 
   return (
     <SectionCard
@@ -40,6 +43,13 @@ export function ChatSyncCard({ canManage }: { canManage: boolean }) {
         <div className="space-y-4">
           {s.status === "NOT_STARTED" ? (
             <p className="text-sm text-ink-muted">Not synced yet. Only recent chats that your phone shares come in; older contacts can be imported from a file.</p>
+          ) : waitingForScan ? (
+            <div role="status" className="space-y-2 rounded-2xl bg-warning-soft px-3 py-3 text-sm">
+              <p className="font-medium">One more step: link your number again</p>
+              <p className="text-ink-muted">
+                To bring in your chats, your number was unlinked on purpose. Scan the QR code (or link with your phone number) in the WhatsApp connection card above. Your chats come in right after.
+              </p>
+            </div>
           ) : running ? (
             <div role="status" className="flex items-center gap-3 rounded-2xl bg-surface-2 px-3 py-3 text-sm">
               <Loader2 className="size-4 animate-spin text-ink-muted" aria-hidden />
@@ -77,7 +87,12 @@ export function ChatSyncCard({ canManage }: { canManage: boolean }) {
               >
                 {s.status === "NOT_STARTED" ? "Sync my chats" : "Sync again"}
               </Button>
-              {!connected && wa.data ? <span className="text-xs text-ink-muted">Connect WhatsApp first.</span> : null}
+              {running ? (
+                <Button variant="ghost" size="sm" loading={cancel.isPending} onClick={() => cancel.mutate()}>
+                  Cancel sync
+                </Button>
+              ) : null}
+              {!connected && wa.data && !running ? <span className="text-xs text-ink-muted">Connect WhatsApp first.</span> : null}
             </div>
           ) : null}
         </div>

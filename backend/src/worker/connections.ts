@@ -71,6 +71,10 @@ export class ConnectionManager {
         },
       })
       .catch((err) => logger.error({ businessId, err: String(err) }, "saving connection status failed"));
+    // A sync waiting for the new scan starts its idle clock once the phone links.
+    if (status.state === "CONNECTED") {
+      await prisma.chatSync.updateMany({ where: { businessId, status: "SYNCING" }, data: { status: "SYNCING" } }).catch(() => {});
+    }
     logger.info({ businessId, state: status.state, error: status.error }, "whatsapp connection status");
     publish(businessId, { type: "connection.updated" });
   }

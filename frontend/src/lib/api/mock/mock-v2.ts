@@ -94,6 +94,7 @@ type V2Keys =
   | "confirmImport"
   | "getSync"
   | "startSync"
+  | "cancelSync"
   | "listReview"
   | "resolveReview"
   | "listScheduled"
@@ -903,6 +904,16 @@ export function createV2Methods(ctx: MockContext): Pick<ApiClient, V2Keys> {
       respond((): ChatSync => {
         requireMember(businessId);
         const { businessId: _b, ...rest } = db().syncs.find((s) => s.businessId === businessId)!;
+        void _b;
+        return rest;
+      }),
+
+    cancelSync: (businessId) =>
+      respond((): ChatSync => {
+        requireMember(businessId, "connection:manage");
+        const sync = db().syncs.find((s) => s.businessId === businessId)!;
+        if (sync.status === "SYNCING" || sync.status === "SORTING") Object.assign(sync, { status: sync.finishedAt ? "DONE" : "NOT_STARTED" });
+        const { businessId: _b, ...rest } = sync;
         void _b;
         return rest;
       }),

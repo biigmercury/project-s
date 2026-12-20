@@ -171,6 +171,7 @@ export const httpClient: ApiClient = {
 
   getSync: (b) => request(`${biz(b)}/sync`),
   startSync: (b, input) => request(`${biz(b)}/sync`, json("POST", input)),
+  cancelSync: (b) => request(`${biz(b)}/sync/cancel`, json("POST", {})),
   listReview: (b) => request(`${biz(b)}/sync/review`),
   resolveReview: (b, leadId, input) => request(`${biz(b)}/sync/review/${enc(leadId)}`, json("POST", input)),
 

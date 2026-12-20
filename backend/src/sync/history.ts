@@ -122,8 +122,21 @@ export async function sortSyncedChats(businessId: string, since: Date): Promise<
   }
 }
 
+const WAIT_FOR_SCAN_MS = 15 * 60_000;
+
 /** Finish syncs that WhatsApp stopped sending to (no history for a while). Run from the worker's timer. */
 export async function finishIdleSyncs(now = new Date(), idleMs = 2 * 60_000): Promise<void> {
-  const idle = await prisma.chatSync.findMany({ where: { status: "SYNCING", updatedAt: { lt: new Date(now.getTime() - idleMs) } }, select: { businessId: true } });
-  for (const { businessId } of idle) await finishSync(businessId).catch((err) => logger.error({ businessId, err: String(err) }, "finishing sync failed"));
+  const idle = await prisma.chatSync.findMany({ where: { status: "SYNCING", updatedAt: { lt: new Date(now.getTime() - idleMs) } }, select: { businessId: true, startedAt: true } });
+  for (const { businessId, startedAt } of idle) {
+    const conn = await prisma.whatsAppConnection.findUnique({ where: { businessId }, select: { status: true } });
+    if (conn?.status !== "CONNECTED") {
+      // Still waiting for the new scan: don't finish an empty sync, but give up after a while.
+      if (startedAt && now.getTime() - startedAt.getTime() > WAIT_FOR_SCAN_MS) {
+        await prisma.chatSync.update({ where: { businessId }, data: { status: "FAILED", finishedAt: now } });
+        publish(businessId, { type: "sync.updated" });
+      }
+      continue;
+    }
+    await finishSync(businessId).catch((err) => logger.error({ businessId, err: String(err) }, "finishing sync failed"));
+  }
 }
