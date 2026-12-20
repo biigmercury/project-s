@@ -144,7 +144,9 @@ export interface BroadcastInput {
 export interface ApiClient {
   // Auth -------------------------------------------------------------------
   /** 401 "Email or password is incorrect"; 429 after 10 attempts in 15 minutes. */
-  login(input: LoginInput): Promise<SessionDTO>;
+  /** Resolves with no session when a sign-in code was emailed; finish with verifyLogin. */
+  login(input: LoginInput): Promise<SessionDTO | void>;
+  verifyLogin(input: { email: string; code: string }): Promise<SessionDTO>;
   logout(): Promise<void>;
   /** 401 when nobody is signed in. */
   getSession(): Promise<SessionDTO>;

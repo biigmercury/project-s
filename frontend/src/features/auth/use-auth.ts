@@ -11,6 +11,18 @@ export function useLogin() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: LoginInput) => api.login(input),
+    // No session means a sign-in code was emailed: the code step finishes it.
+    onSuccess: (session) => {
+      if (session) queryClient.setQueryData(queryKeys.session, session);
+    },
+  });
+}
+
+/** The emailed code finishes the sign-in and sets the session cookie. */
+export function useVerifyLogin() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { email: string; code: string }) => api.verifyLogin(input),
     onSuccess: (session) => queryClient.setQueryData(queryKeys.session, session),
   });
 }

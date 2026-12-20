@@ -104,6 +104,7 @@ function exportQuery(q: ExportQuery): string {
 
 export const httpClient: ApiClient = {
   login: (input) => request("/auth/login", json("POST", input)),
+  verifyLogin: (input) => request("/auth/login/verify", json("POST", input)),
   logout: () => request("/auth/logout", json("POST")),
   getSession: () => request("/auth/me"),
   updateProfile: (input) => request("/auth/me", json("PATCH", input)),

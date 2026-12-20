@@ -9,6 +9,8 @@ import { prisma } from "../db/prisma.js";
 import { badRequest, forbidden, HttpError, param, parse } from "./http.js";
 import { BUILT_IN_NAMES, permissionsFor, type Permission } from "./permissions.js";
 import { rateLimit } from "./rateLimit.js";
+import { sendMail } from "../lib/mailer.js";
+import { newCode, safeEqual, sha256 } from "../lib/tokens.js";
 
 const COOKIE = "sb_session";
 const SESSION_DAYS = 7;
@@ -87,12 +89,45 @@ const loginLimit = rateLimit({
   message: "Too many sign-in attempts. Try again in 15 minutes.",
 });
 
+// Sign-in codes waiting to be entered, kept in memory (one API process; a restart just means asking again).
+const LOGIN_CODE_MINUTES = 10;
+const MAX_LOGIN_CODE_ATTEMPTS = 5;
+const pendingLogins = new Map<string, { hash: string; expiresAt: number; attempts: number }>();
+
 authRouter.post("/login", loginLimit, async (req, res) => {
   const body = parse(z.object({ email: z.email(), password: z.string().min(1) }), req.body);
-  const user = await prisma.user.findUnique({ where: { email: body.email.toLowerCase() } });
+  const email = body.email.toLowerCase();
+  const user = await prisma.user.findUnique({ where: { email } });
   if (!user?.passwordHash || !(await bcrypt.compare(body.password, user.passwordHash))) {
     throw new HttpError(401, "Email or password is incorrect", "invalid_credentials");
   }
+  if (env().LOGIN_CODE === "on") {
+    const { code, hash } = newCode();
+    pendingLogins.set(email, { hash, expiresAt: Date.now() + LOGIN_CODE_MINUTES * 60_000, attempts: 0 });
+    await sendMail({
+      to: user.email,
+      subject: "Your Skillboost sign-in code",
+      text: `Your Skillboost sign-in code is ${code}.\n\nIt expires in ${LOGIN_CODE_MINUTES} minutes. If you didn't try to sign in, change your password.\n`,
+    });
+    return void res.status(204).end();
+  }
+  setSession(res, user);
+  res.json(await me(user.id));
+});
+
+authRouter.post("/login/verify", loginLimit, async (req, res) => {
+  const body = parse(z.object({ email: z.email(), code: z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit code") }), req.body);
+  const email = body.email.toLowerCase();
+  const pending = pendingLogins.get(email);
+  const wrong = new HttpError(400, "code: That code is wrong or has expired", "validation_error");
+  if (!pending || pending.expiresAt < Date.now() || pending.attempts >= MAX_LOGIN_CODE_ATTEMPTS) throw wrong;
+  if (!safeEqual(pending.hash, sha256(body.code))) {
+    pending.attempts += 1;
+    throw wrong;
+  }
+  pendingLogins.delete(email);
+  const user = await prisma.user.findUnique({ where: { email } });
+  if (!user) throw wrong;
   setSession(res, user);
   res.json(await me(user.id));
 });

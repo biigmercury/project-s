@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { ApiError } from "../errors";
 import { mockClient as api, mockControls, mockSettings } from "./mock-client";
 import { BIZ_ISOLATION, BIZ_SKILLBOOST, DEMO_PASSWORD } from "./seed";
+import type { SessionDTO } from "../types";
 
 // No window in this test environment, so the mock is signed in as Amara (owner of Skillboost).
 beforeEach(() => {
@@ -26,7 +27,7 @@ describe("mock backend follows backend/API.md", () => {
     expect(error.status).toBe(401);
     expect(error.code).toBe("INVALID_CREDENTIALS");
     expect(error.message).toBe("Email or password is incorrect");
-    const session = await api.login({ email: "AMARA@example.com", password: DEMO_PASSWORD });
+    const session = (await api.login({ email: "AMARA@example.com", password: DEMO_PASSWORD })) as SessionDTO;
     expect(session.businesses.map((b) => b.slug)).toEqual(["skillboost", "isolation-test"]);
   });
 

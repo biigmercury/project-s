@@ -92,6 +92,22 @@ describe("sign-up with an emailed code", () => {
     }
   });
 
+  it("asks for an emailed code on every sign-in when LOGIN_CODE is on", async () => {
+    const user = await createUser("Ada");
+    env().LOGIN_CODE = "on";
+    try {
+      const agent = request.agent(app);
+      await agent.post("/auth/login").send({ email: user.email, password: "password123" }).expect(204);
+      await agent.get("/auth/me").expect(401); // the password alone doesn't sign in
+      await agent.post("/auth/login/verify").send({ email: user.email, code: "000000" }).expect(400);
+      await agent.post("/auth/login/verify").send({ email: user.email, code: codeFrom(lastMail().text) }).expect(200);
+      await agent.get("/auth/me").expect(200);
+      await request(app).post("/auth/login").send({ email: user.email, password: "wrong-pass1" }).expect(401);
+    } finally {
+      env().LOGIN_CODE = "off";
+    }
+  });
+
   it("allows one new code a minute", async () => {
     await request(app).post("/auth/signup").send(body).expect(204);
     await request(app).post("/auth/resend-code").send({ email: "ada@test.local" }).expect(429);

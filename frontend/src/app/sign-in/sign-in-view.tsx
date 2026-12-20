@@ -4,13 +4,13 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { LogIn } from "lucide-react";
+import { ArrowLeft, LogIn, MailCheck } from "lucide-react";
 import { api, API_MODE } from "@/lib/api";
 import { describeError, isApiError } from "@/lib/api/errors";
 import { DEMO_PASSWORD } from "@/lib/api/mock/seed";
 import { queryKeys } from "@/lib/query-keys";
 import { safeCallbackPath } from "@/lib/session/auth-redirect";
-import { useLogin } from "@/features/auth/use-auth";
+import { useLogin, useVerifyLogin } from "@/features/auth/use-auth";
 import { Button } from "@/components/ui/button";
 import { Field, fieldDescribedBy, inputClass } from "@/components/ui/field";
 import {
@@ -91,6 +91,8 @@ function SignInForm({ notice, callbackPath }: { notice: ReactNode; callbackPath:
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
+  // Set once the password was right and a code was emailed.
+  const [codeSentTo, setCodeSentTo] = useState<string | null>(null);
   const login = useLogin();
 
   async function submit(event: FormEvent) {
@@ -100,7 +102,10 @@ function SignInForm({ notice, callbackPath }: { notice: ReactNode; callbackPath:
     if (!password) next.password = "Enter your password.";
     setErrors(next);
     if (Object.keys(next).length) return;
-    login.mutate({ email: email.trim(), password });
+    login.mutate(
+      { email: email.trim(), password },
+      { onSuccess: (session) => { if (!session) setCodeSentTo(email.trim()); } },
+    );
   }
 
   // Wrong email or password, rate limits and network errors show above the button.
@@ -109,6 +114,10 @@ function SignInForm({ notice, callbackPath }: { notice: ReactNode; callbackPath:
       ? login.error.message || "Too many sign-in attempts. Try again in 15 minutes."
       : describeError(login.error)
     : null;
+
+  if (codeSentTo) {
+    return <CodeStep email={codeSentTo} onBack={() => { setCodeSentTo(null); setPassword(""); login.reset(); }} />;
+  }
 
   return (
     <Card>
@@ -187,6 +196,77 @@ function SignInForm({ notice, callbackPath }: { notice: ReactNode; callbackPath:
           Demo accounts: <strong>amara@example.com</strong> (owner), <strong>ngozi@example.com</strong> (manager),{" "}
           <strong>tunde@example.com</strong> (staff), <strong>bisi@example.com</strong> (custom role) or{" "}
           <strong>chidi@example.com</strong> (owner of the test business). Password: <strong>{DEMO_PASSWORD}</strong>
+        </MockNote>
+      ) : null}
+    </Card>
+  );
+}
+
+/** Second step: the 6-digit code from the email finishes the sign-in. */
+function CodeStep({ email, onBack }: { email: string; onBack: () => void }) {
+  const codeId = useId();
+  const [code, setCode] = useState("");
+  const [error, setError] = useState<string | undefined>();
+  const verify = useVerifyLogin();
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!/^\d{6}$/.test(code.trim())) {
+      setError("Enter the 6-digit code from the email.");
+      return;
+    }
+    verify.mutate({ email, code: code.trim() });
+  }
+
+  const apiError = verify.error
+    ? isApiError(verify.error) && verify.error.field
+      ? verify.error.field.message
+      : describeError(verify.error)
+    : null;
+
+  return (
+    <Card>
+      <span className="flex size-11 items-center justify-center rounded-full bg-lime-soft text-lime-text">
+        <MailCheck className="size-5" aria-hidden />
+      </span>
+      <CardHeader
+        title="Check your email"
+        description={
+          <>
+            We sent a 6-digit sign-in code to <strong className="text-ink">{email}</strong>. It expires in 10 minutes.
+          </>
+        }
+      />
+      <form onSubmit={submit} noValidate className="space-y-4">
+        <Field id={codeId} label="Code" error={error ?? apiError ?? undefined}>
+          <input
+            id={codeId}
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            autoFocus
+            maxLength={6}
+            value={code}
+            onChange={(e) => {
+              setCode(e.target.value.replace(/\D/g, ""));
+              setError(undefined);
+              verify.reset();
+            }}
+            aria-invalid={error || apiError ? true : undefined}
+            aria-describedby={fieldDescribedBy(codeId, { error: error ?? apiError ?? undefined })}
+            className={`${inputClass} text-center font-mono text-lg tracking-[0.5em]`}
+            disabled={verify.isPending}
+          />
+        </Field>
+        <Button type="submit" variant="primary" className="w-full" loading={verify.isPending}>
+          Verify and sign in
+        </Button>
+      </form>
+      <Button variant="ghost" size="sm" icon={<ArrowLeft className="size-4" aria-hidden />} onClick={onBack}>
+        Back to sign in
+      </Button>
+      {API_MODE === "mock" ? (
+        <MockNote>
+          Mock mode doesn&apos;t send email. The code is <strong>123456</strong>.
         </MockNote>
       ) : null}
     </Card>

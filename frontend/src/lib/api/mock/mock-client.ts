@@ -411,6 +411,14 @@ export const mockClient: ApiClient = {
       return session(user.id);
     }),
 
+  verifyLogin: ({ email, code }) =>
+    respond(() => {
+      const user = db.users.find((u) => u.email.toLowerCase() === email.trim().toLowerCase());
+      if (!user || code !== "123456") throw badRequest("That code is wrong or has expired");
+      setSignedInUser(user.id);
+      return session(user.id);
+    }),
+
   logout: () =>
     respond(() => {
       setSignedInUser(null);
