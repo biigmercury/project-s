@@ -39,7 +39,6 @@ export function SignInView() {
   const callbackPath = safeCallbackPath(searchParams.get("callbackUrl"));
   const signedOut = searchParams.get("signedOut") === "1";
   const reset = searchParams.get("reset") === "1";
-  const login = useLogin();
 
   const session = useQuery({
     queryKey: queryKeys.session,

@@ -2,9 +2,9 @@
 
 import { useId, useState } from "react";
 import Link from "next/link";
-import { Bot, CheckCircle2, ListChecks, Loader2, RefreshCw, ShieldCheck } from "lucide-react";
+import { Bot, CheckCircle2, Info, ListChecks, Loader2, RefreshCw, ShieldCheck } from "lucide-react";
 import { describeError } from "@/lib/api/errors";
-import type { LeadStatus, SortMode } from "@/lib/api/types";
+import type { LeadStatus, SortMode, SyncStatus } from "@/lib/api/types";
 import { LEAD_STATUS_LABEL, LEAD_STATUSES } from "@/lib/domain/lead-status";
 import { formatPhone, formatRelativeShort } from "@/lib/format";
 import { cn } from "@/lib/cn";
@@ -51,10 +51,7 @@ export function ChatSyncCard({ canManage }: { canManage: boolean }) {
               </p>
             </div>
           ) : running ? (
-            <div role="status" className="flex items-center gap-3 rounded-2xl bg-surface-2 px-3 py-3 text-sm">
-              <Loader2 className="size-4 animate-spin text-ink-muted" aria-hidden />
-              <span className="shimmer-text">{s.status === "SYNCING" ? "Bringing in your chats…" : `Sorting ${s.chatsFound} chats…`}</span>
-            </div>
+            <SyncProgress status={s.status} chatsFound={s.chatsFound} chatsSorted={s.chatsSorted} />
           ) : s.status === "FAILED" ? (
             <p role="alert" className="text-sm text-danger-text">
               The last sync didn&apos;t finish. Try again.
@@ -92,7 +89,6 @@ export function ChatSyncCard({ canManage }: { canManage: boolean }) {
                   Cancel sync
                 </Button>
               ) : null}
-              {!connected && wa.data && !running ? <span className="text-xs text-ink-muted">Connect WhatsApp first.</span> : null}
             </div>
           ) : null}
         </div>
@@ -107,6 +103,50 @@ function Stat({ label, value, tone }: { label: string; value: number; tone?: "wa
     <div className={cn("rounded-2xl px-3 py-2.5", tone === "warn" ? "bg-warning-soft" : "bg-surface-2")}>
       <p className="font-display text-xl font-medium tabular-nums">{value}</p>
       <p className="text-xs text-ink-muted">{label}</p>
+    </div>
+  );
+}
+
+/**
+ * Live progress while a sync runs. Importing has no known total (WhatsApp is
+ * still handing chats over), so that phase shows an indeterminate bar with the
+ * running count; sorting has a real percentage (chatsSorted / chatsFound).
+ */
+function SyncProgress({ status, chatsFound, chatsSorted }: { status: SyncStatus; chatsFound: number; chatsSorted: number }) {
+  const sorting = status === "SORTING";
+  const pct = sorting && chatsFound > 0 ? Math.min(100, Math.round((chatsSorted / chatsFound) * 100)) : null;
+  return (
+    <div role="status" aria-live="polite" className="space-y-2.5 rounded-2xl bg-surface-2 px-3 py-3">
+      <div className="flex items-center gap-3 text-sm">
+        <Loader2 className="size-4 shrink-0 animate-spin text-ink-muted" aria-hidden />
+        <span className="shimmer-text font-medium">{sorting ? "Sorting your chats…" : "Bringing in your chats…"}</span>
+        {pct !== null ? <span className="ml-auto font-medium tabular-nums text-ink">{pct}%</span> : null}
+      </div>
+      <div
+        className="h-2 w-full overflow-hidden rounded-full bg-surface-3"
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={pct ?? undefined}
+        aria-label={sorting ? "Sorting progress" : "Importing chats"}
+      >
+        {pct !== null ? (
+          <div className="h-full rounded-full bg-lime transition-[width] duration-500 ease-out" style={{ width: `${pct}%` }} />
+        ) : (
+          <div className="h-full w-2/5 rounded-full bg-lime [animation:progress-slide_1.3s_ease-in-out_infinite]" />
+        )}
+      </div>
+      <p className="text-xs text-ink-muted">
+        {sorting
+          ? `${chatsSorted} of ${chatsFound} chats sorted`
+          : chatsFound > 0
+            ? `${chatsFound} ${chatsFound === 1 ? "chat" : "chats"} found so far…`
+            : "Finding your chats…"}
+      </p>
+      <p className="flex items-center gap-1.5 text-xs text-ink-subtle">
+        <Info className="size-3.5 shrink-0" aria-hidden />
+        Keep this app and WhatsApp open until it reaches 100%.
+      </p>
     </div>
   );
 }

@@ -937,14 +937,32 @@ export function createV2Methods(ctx: MockContext): Pick<ApiClient, V2Keys> {
           startedAt: nowIso(),
           finishedAt: null,
         });
-        setTimeout(() => Object.assign(sync, { status: sortMode === "AUTOMATIC" ? "SORTING" : "DONE", chatsFound: leads.length, finishedAt: sortMode === "AUTOMATIC" ? null : nowIso() }), 2000);
-        if (sortMode === "AUTOMATIC") {
+        const total = leads.length;
+        const unsure = leads.slice(-2);
+        const sortedTarget = total - unsure.length;
+        // Importing: climb the "found" count over ~2s so the preview shows live progress.
+        for (let i = 1; i <= 5; i++) {
           setTimeout(() => {
-            const unsure = leads.slice(-2);
+            if (sync.status === "SYNCING") sync.chatsFound = Math.round((total * i) / 5);
+          }, 400 * i);
+        }
+        setTimeout(() => {
+          if (sync.status !== "SYNCING") return;
+          Object.assign(sync, { status: sortMode === "AUTOMATIC" ? "SORTING" : "DONE", chatsFound: total, chatsSorted: 0, finishedAt: sortMode === "AUTOMATIC" ? null : nowIso() });
+        }, 2000);
+        if (sortMode === "AUTOMATIC") {
+          // Sorting: climb the percentage from 0 to ~90% over ~4s before it finishes.
+          for (let i = 1; i <= 8; i++) {
+            setTimeout(() => {
+              if (sync.status === "SORTING") sync.chatsSorted = Math.round((sortedTarget * i) / 9);
+            }, 2000 + 450 * i);
+          }
+          setTimeout(() => {
+            if (sync.status !== "SORTING") return;
             db().review = db().review.filter((r) => r.businessId !== businessId);
             unsure.forEach((l, i) => db().review.push({ businessId, leadId: l.id, suggestedStatus: i ? "LOST" : "ENGAGED", confidence: i ? 0.44 : 0.58 }));
-            Object.assign(sync, { status: "DONE", chatsSorted: leads.length - unsure.length, needsReview: unsure.length, finishedAt: nowIso() });
-          }, 4500);
+            Object.assign(sync, { status: "DONE", chatsSorted: sortedTarget, needsReview: unsure.length, finishedAt: nowIso() });
+          }, 6050);
         }
         const { businessId: _b, ...rest } = sync;
         void _b;

@@ -637,6 +637,17 @@
   }
 }
 
+/* Indeterminate progress bar: a lime segment sweeps across while chats import
+   (no known total yet). Falls back to a left-anchored segment under reduced motion. */
+@keyframes progress-slide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(250%);
+  }
+}
+
 @keyframes skeleton-shimmer {
   from {
     background-position: 120% 0;
