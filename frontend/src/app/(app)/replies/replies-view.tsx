@@ -13,6 +13,7 @@ import { useWorkspace } from "@/lib/session/session-context";
 import { useDeleteReply, useReorderReplies, useReplies, useTestReply, useToggleReply } from "@/features/replies/use-replies";
 import { useSettings, useUpdateSettings } from "@/features/settings/use-settings";
 import { Button } from "@/components/ui/button";
+import { ChipsInput } from "@/components/ui/chips-input";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Field, fieldDescribedBy, inputClass } from "@/components/ui/field";
 import { SectionCard } from "@/components/ui/section-card";
@@ -27,12 +28,15 @@ import { SuccessCheck } from "@/components/ui/motion";
 export function RepliesView() {
   const { can } = useWorkspace();
   const canEdit = can("replies:edit");
+  // Keywords are saved through /settings, which the backend gates on settings:edit.
+  const canEditKeywords = can("settings:edit");
   const searchParams = useSearchParams();
   const replies = useReplies();
   const settings = useSettings();
   const [editing, setEditing] = useState<Reply | "new" | null>(null);
   // Kept here: the messages form remounts when the saved settings come back (new updatedAt).
   const [savedVersion, setSavedVersion] = useState<string | null>(null);
+  const [savedKeywordsVersion, setSavedKeywordsVersion] = useState<string | null>(null);
 
   return (
     <div className="reveal-children mx-auto max-w-5xl space-y-6">
@@ -63,6 +67,16 @@ export function RepliesView() {
       ) : (
         <ReplyLibrary replies={replies.data} canEdit={canEdit} onEdit={setEditing} />
       )}
+
+      {settings.data ? (
+        <SpecialKeywords
+          key={`kw-${settings.data.updatedAt}`}
+          settings={settings.data}
+          canEdit={canEditKeywords}
+          justSaved={savedKeywordsVersion === settings.data.updatedAt}
+          onSaved={setSavedKeywordsVersion}
+        />
+      ) : null}
 
       {settings.data && replies.data ? (
         <MenuMessages
@@ -440,6 +454,90 @@ function MenuMessages({
           </div>
           <p className="text-xs text-ink-muted">Customers reply with a number or a course name to get that reply.</p>
         </div>
+      </form>
+    </SectionCard>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+/**
+ * Special-case keywords. Saved through /settings, but kept on the Replies page because
+ * they decide what an incoming message triggers — a hand-off, an opt-out, or the welcome
+ * menu — right next to the replies they sit in front of.
+ */
+function SpecialKeywords({
+  settings,
+  canEdit,
+  justSaved,
+  onSaved,
+}: {
+  settings: BusinessSettings;
+  canEdit: boolean;
+  justSaved: boolean;
+  onSaved: (version: string) => void;
+}) {
+  const update = useUpdateSettings();
+  const [handoff, setHandoff] = useState(settings.handoffKeywords);
+  const [optOut, setOptOut] = useState(settings.optOutKeywords);
+  const [greeting, setGreeting] = useState(settings.greetingKeywords);
+  const same = (a: string[], b: string[]) => JSON.stringify(a) === JSON.stringify(b);
+  const dirty = !same(handoff, settings.handoffKeywords) || !same(optOut, settings.optOutKeywords) || !same(greeting, settings.greetingKeywords);
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!dirty) return;
+    const input: Partial<Pick<BusinessSettings, "handoffKeywords" | "optOutKeywords" | "greetingKeywords">> = {};
+    if (!same(handoff, settings.handoffKeywords)) input.handoffKeywords = handoff;
+    if (!same(optOut, settings.optOutKeywords)) input.optOutKeywords = optOut;
+    if (!same(greeting, settings.greetingKeywords)) input.greetingKeywords = greeting;
+    update.mutate(input, { onSuccess: (saved) => onSaved(saved.updatedAt) });
+  }
+
+  return (
+    <SectionCard title="Keywords for special cases" description="Whole words or phrases, any case. These are checked before the reply library.">
+      <form onSubmit={submit} className="space-y-4">
+        <fieldset disabled={!canEdit || update.isPending} className="space-y-4">
+          <legend className="sr-only">Special-case keywords</legend>
+          <ChipsInput
+            label="Hand to a person"
+            values={handoff}
+            onChange={(v) => setHandoff(v)}
+            maxItems={100}
+            hint="Sends the hand-off message, pauses auto-reply and alerts your team."
+          />
+          <ChipsInput
+            label="Opt out"
+            values={optOut}
+            onChange={(v) => setOptOut(v)}
+            maxItems={20}
+            hint="Only when the whole message is one of these (so “bus stop” doesn't opt anyone out). Marks the lead Opted-out and stops automated replies."
+          />
+          <ChipsInput
+            label="Greetings"
+            values={greeting}
+            onChange={(v) => setGreeting(v)}
+            maxItems={50}
+            hint="A message that's only a greeting gets the welcome menu once, then nothing."
+          />
+          {canEdit ? (
+            <div className="flex items-center gap-3">
+              <Button type="submit" variant="primary" size="sm" loading={update.isPending} disabled={!dirty}>
+                Save keywords
+              </Button>
+              {update.isError ? (
+                <span role="alert" className="text-sm text-danger-text">
+                  {describeError(update.error)}
+                </span>
+              ) : justSaved && !dirty ? (
+                <span role="status" className="inline-flex items-center gap-1 text-sm text-lime-text">
+                  <SuccessCheck />
+                  Saved
+                </span>
+              ) : null}
+            </div>
+          ) : null}
+        </fieldset>
       </form>
     </SectionCard>
   );

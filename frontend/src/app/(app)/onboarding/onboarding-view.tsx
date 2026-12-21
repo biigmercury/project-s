@@ -47,10 +47,10 @@ export function OnboardingView() {
     },
     {
       icon: MessageSquareText,
-      title: "Add your replies",
-      body: "The answers auto-reply sends, word for word, when customers ask about something.",
+      title: "Set up keywords and replies",
+      body: "Write the answers auto-reply sends, the keywords that trigger each one, and your special-case keywords — all on one page.",
       href: "/replies",
-      cta: "Add replies",
+      cta: "Set up",
       done: replies.data ? replies.data.length > 0 : null,
     },
     {

@@ -11,7 +11,6 @@ import { cn } from "@/lib/cn";
 import { useWorkspace } from "@/lib/session/session-context";
 import { useSettings, useUpdateSettings, useWhatsApp, useWhatsAppAction, useWhatsAppPair } from "@/features/settings/use-settings";
 import { Button } from "@/components/ui/button";
-import { ChipsInput } from "@/components/ui/chips-input";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Field, inputClass } from "@/components/ui/field";
 import { SectionCard } from "@/components/ui/section-card";
@@ -401,30 +400,6 @@ function AutomationForm({
             {numberField(ids.grouping, "groupingDelaySeconds", "Wait for more (seconds)", "Messages sent within this time are checked together as one inquiry.", 0, 60)}
             {numberField(ids.maxReplies, "maxRepliesPerMessage", "Replies per message", "Most replies sent when one message asks about several courses.", 1, 5)}
           </div>
-        </SectionCard>
-
-        <SectionCard title="Keywords for special cases" description="Whole words or phrases, any case.">
-          <ChipsInput
-            label="Hand to a person"
-            values={draft.handoffKeywords}
-            onChange={(handoffKeywords) => patch({ handoffKeywords })}
-            maxItems={100}
-            hint="Sends the hand-off message, pauses auto-reply and alerts your team."
-          />
-          <ChipsInput
-            label="Opt out"
-            values={draft.optOutKeywords}
-            onChange={(optOutKeywords) => patch({ optOutKeywords })}
-            maxItems={20}
-            hint="Only when the whole message is one of these (so “bus stop” doesn't opt anyone out). Marks the lead Opted-out and stops automated replies."
-          />
-          <ChipsInput
-            label="Greetings"
-            values={draft.greetingKeywords}
-            onChange={(greetingKeywords) => patch({ greetingKeywords })}
-            maxItems={50}
-            hint="A message that's only a greeting gets the welcome menu once, then nothing."
-          />
         </SectionCard>
 
         <SectionCard title="Business hours">
