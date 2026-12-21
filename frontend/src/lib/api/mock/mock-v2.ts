@@ -922,8 +922,6 @@ export function createV2Methods(ctx: MockContext): Pick<ApiClient, V2Keys> {
       respond((): ChatSync => {
         requireMember(businessId, "connection:manage");
         if (sortMode === "AUTOMATIC" && !consent) throw badRequest("consent: Agree to recent chats being read before sorting automatically");
-        const connection = db().connections.find((c) => c.businessId === businessId);
-        if (connection?.status !== "CONNECTED") throw conflict("Connect WhatsApp before syncing chats");
         const sync = db().syncs.find((s) => s.businessId === businessId)!;
         if (sync.status === "SYNCING" || sync.status === "SORTING") throw conflict("A sync is already running");
         const leads = db().leads.filter((l) => l.businessId === businessId);

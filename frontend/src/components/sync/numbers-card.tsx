@@ -23,6 +23,9 @@ const STATUS: Record<string, { label: string; tone: string }> = {
   DISCONNECTED: { label: "Not connected", tone: "bg-danger-soft text-danger-text" },
 };
 
+// One number per business for now (the server refuses a second). Flip this when multi-number exists.
+const MULTI_NUMBER_ENABLED = false;
+
 /** Add account (PRD v4): more than one WhatsApp number for the same business. */
 export function NumbersCard({ canManage }: { canManage: boolean }) {
   const numbers = useNumbers();
@@ -41,9 +44,9 @@ export function NumbersCard({ canManage }: { canManage: boolean }) {
     <SectionCard
       id="numbers"
       title="WhatsApp numbers"
-      description="Run more than one number, like a sales line and a support line, from this business."
+      description={MULTI_NUMBER_ENABLED ? "Run more than one number, like a sales line and a support line, from this business." : "The WhatsApp number this business uses."}
       action={
-        canManage ? (
+        canManage && MULTI_NUMBER_ENABLED ? (
           <Button size="sm" icon={<Plus className="size-4" aria-hidden />} onClick={() => setAdding(true)}>
             Add a number
           </Button>

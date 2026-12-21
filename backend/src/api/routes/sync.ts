@@ -36,12 +36,8 @@ syncRouter.post("/", async (req, res) => {
   const body = parse(z.object({ sortMode: z.enum(["MANUAL", "AUTOMATIC"]), consent: z.boolean().default(false) }), req.body);
   if (body.sortMode === "AUTOMATIC" && !body.consent) throw badRequest("consent: Agree to let Skillboost read your recent chats before choosing automatic sorting");
 
-  const [sync, conn] = await Promise.all([
-    prisma.chatSync.findUnique({ where: { businessId } }),
-    prisma.whatsAppConnection.findUnique({ where: { businessId } }),
-  ]);
+  const sync = await prisma.chatSync.findUnique({ where: { businessId } });
   if (sync?.status === "SYNCING" || sync?.status === "SORTING") throw conflict("A sync is already running");
-  if (conn?.status !== "CONNECTED") throw conflict("Connect WhatsApp before syncing your chats");
 
   const data = {
     status: "SYNCING" as const,
@@ -53,7 +49,8 @@ syncRouter.post("/", async (req, res) => {
     finishedAt: null,
   };
   await prisma.chatSync.upsert({ where: { businessId }, create: { businessId, ...data }, update: data });
-  // WhatsApp only shares history when a phone is linked, so the number is unlinked and a QR appears to scan again.
+  // WhatsApp only shares history at the moment a phone links. A linked number is unlinked so it can link again;
+  // one that is not linked yet just starts waiting for its first scan, which then brings the history in.
   await connectionQueue().add("relink", { businessId, action: "relink" }, { attempts: 1 });
   await prisma.auditLog.create({ data: { businessId, actorId: userId, action: "sync.start", target: body.sortMode } });
   publish(businessId, { type: "sync.updated" });

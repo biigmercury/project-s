@@ -46,19 +46,23 @@ const CHATS = [
 ];
 
 describe("chat sync API", () => {
-  it("starts only for connection managers, with consent, while connected", async () => {
+  it("starts only for connection managers, and with consent for automatic sorting", async () => {
     const t = await setup();
     await t.staff.get(`${t.base}/sync`).expect(403);
     expect((await t.owner.get(`${t.base}/sync`).expect(200)).body).toMatchObject({ status: "NOT_STARTED", chatsFound: 0, needsReview: 0 });
     await t.owner.post(`${t.base}/sync`).send({ sortMode: "AUTOMATIC", consent: false }).expect(400);
 
+    // Not linked yet is fine: the first scan then brings the history in.
     const off = await setup(false);
-    await off.owner.post(`${off.base}/sync`).send({ sortMode: "MANUAL" }).expect(409);
+    await off.owner.post(`${off.base}/sync`).send({ sortMode: "MANUAL" }).expect(202);
 
     const r = await t.owner.post(`${t.base}/sync`).send({ sortMode: "AUTOMATIC", consent: true }).expect(202);
     expect(r.body).toMatchObject({ status: "SYNCING", sortMode: "AUTOMATIC" });
     expect(r.body.consentAt).not.toBeNull();
-    expect(jobs.filter((j) => j.queue === "connection-commands").map((j) => j.data)).toEqual([{ businessId: t.business.id, action: "relink" }]);
+    expect(jobs.filter((j) => j.queue === "connection-commands").map((j) => j.data)).toEqual([
+      { businessId: off.business.id, action: "relink" },
+      { businessId: t.business.id, action: "relink" },
+    ]);
     await t.owner.post(`${t.base}/sync`).send({ sortMode: "MANUAL" }).expect(409); // already running
   });
 

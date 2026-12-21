@@ -79,7 +79,7 @@ export function ChatSyncCard({ canManage }: { canManage: boolean }) {
                 variant={s.status === "NOT_STARTED" ? "primary" : "secondary"}
                 size="sm"
                 icon={<RefreshCw className="size-4" aria-hidden />}
-                disabled={running || !connected}
+                disabled={running}
                 onClick={() => setChoosing(true)}
               >
                 {s.status === "NOT_STARTED" ? "Sync my chats" : "Sync again"}
@@ -93,7 +93,7 @@ export function ChatSyncCard({ canManage }: { canManage: boolean }) {
           ) : null}
         </div>
       )}
-      {choosing ? <SortChoice onClose={() => setChoosing(false)} /> : null}
+      {choosing ? <SortChoice connected={connected} onClose={() => setChoosing(false)} /> : null}
     </SectionCard>
   );
 }
@@ -151,7 +151,7 @@ function SyncProgress({ status, chatsFound, chatsSorted }: { status: SyncStatus;
   );
 }
 
-function SortChoice({ onClose }: { onClose: () => void }) {
+function SortChoice({ onClose, connected }: { onClose: () => void; connected: boolean }) {
   const start = useStartSync();
   const [mode, setMode] = useState<SortMode>("AUTOMATIC");
   const [consent, setConsent] = useState(false);
@@ -177,7 +177,9 @@ function SortChoice({ onClose }: { onClose: () => void }) {
       }
     >
       <p className="mb-3 rounded-2xl bg-warning-soft p-3 text-sm text-warning">
-        WhatsApp only shares old chats when a phone is linked, so starting a sync unlinks your number and shows a new QR code. Have the business phone ready to scan it (Settings, WhatsApp). Each chat brings its last 10 messages.
+        {connected
+          ? "WhatsApp only shares old chats when a phone is linked, so starting a sync unlinks your number and shows a new QR code. Have the business phone ready to scan it (Settings, WhatsApp). Each chat brings its last 10 messages."
+          : "Your number isn't linked yet. After you start, scan the QR code (or link with your phone number) in the WhatsApp connection card, and your chats come in on that one scan. Each chat brings its last 10 messages."}
       </p>
       <div className="space-y-3" role="radiogroup" aria-label="Sorting">
         <Choice
