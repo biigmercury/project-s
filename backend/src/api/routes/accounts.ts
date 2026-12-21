@@ -1,5 +1,4 @@
 // Sign-up with an emailed code, password reset, Google sign-in and invite links.
-import bcrypt from "bcryptjs";
 import { Router } from "express";
 import { z } from "zod";
 import { env } from "../../config/env.js";

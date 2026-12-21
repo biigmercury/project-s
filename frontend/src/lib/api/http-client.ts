@@ -115,7 +115,6 @@ export const httpClient: ApiClient = {
   resendCode: (input) => request("/auth/resend-code", json("POST", input)),
   forgotPassword: (input) => request("/auth/forgot-password", json("POST", input)),
   resetPassword: (input) => request("/auth/reset-password", json("POST", input)),
-  googleSignInUrl: (returnTo) => `${API_BASE_URL}/auth/google${qs({ returnTo })}`,
   createBusiness: (input) => request("/businesses", json("POST", input)),
   getInvite: (token) => request(`/invites/${enc(token)}`),
   acceptInvite: (token, input) => request(`/invites/${enc(token)}/accept`, json("POST", input)),

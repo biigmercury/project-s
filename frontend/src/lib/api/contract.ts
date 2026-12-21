@@ -164,7 +164,6 @@ export interface ApiClient {
   forgotPassword(input: { email: string }): Promise<void>;
   resetPassword(input: { token: string; password: string }): Promise<void>;
   /** Where the browser goes to start Google sign-in. */
-  googleSignInUrl(returnTo: string): string;
   /** Who invited you and to what, for the accept page. 404 for a used or expired link. */
   getInvite(token: string): Promise<{ email: string; businessName: string; roleName: string; invitedBy: string; hasAccount: boolean }>;
   /** POST /businesses: a new workspace (Add account); you become its owner. */

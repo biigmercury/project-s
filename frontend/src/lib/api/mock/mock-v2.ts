@@ -66,7 +66,6 @@ type V2Keys =
   | "resendCode"
   | "forgotPassword"
   | "resetPassword"
-  | "googleSignInUrl"
   | "createBusiness"
   | "getInvite"
   | "acceptInvite"
@@ -528,7 +527,6 @@ export function createV2Methods(ctx: MockContext): Pick<ApiClient, V2Keys> {
       }),
 
     // The mock has no Google: the button signs in as the demo owner.
-    googleSignInUrl: (returnTo) => `/sign-in?mockGoogle=1&next=${encodeURIComponent(returnTo)}`,
 
     createBusiness: ({ name }) =>
       respond((): BusinessMembership => {
