@@ -10,6 +10,7 @@ import { MOCK_EMAIL_CODE } from "@/lib/api/mock/mock-v2";
 import { useResendCode, useSignUp, useVerifyEmail } from "@/features/auth/use-auth";
 import { Button } from "@/components/ui/button";
 import { Field, fieldDescribedBy, inputClass } from "@/components/ui/field";
+import { OtpInput } from "@/components/ui/otp-input";
 import {
   AuthCard,
   AuthHeader,
@@ -134,13 +135,17 @@ function VerifyStep({ account, onBack }: { account: Fields; onBack: () => void }
     return () => clearTimeout(t);
   }, [wait]);
 
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    if (!/^\d{6}$/.test(code.trim())) {
+  const runVerify = (value: string) => {
+    if (!/^\d{6}$/.test(value)) {
       setError("Enter the 6-digit code from the email.");
       return;
     }
-    verify.mutate({ email: account.email, code: code.trim() }, { onSuccess: () => router.replace("/onboarding") });
+    verify.mutate({ email: account.email, code: value }, { onSuccess: () => router.replace("/onboarding") });
+  };
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    runVerify(code.trim());
   };
 
   const apiError = verify.error ? (isApiError(verify.error) && verify.error.field ? verify.error.field.message : describeError(verify.error)) : null;
@@ -160,22 +165,21 @@ function VerifyStep({ account, onBack }: { account: Fields; onBack: () => void }
       />
       <form onSubmit={submit} noValidate className="space-y-4">
         <Field id={codeId} label="Code" error={error ?? apiError ?? undefined}>
-          <input
+          <OtpInput
             id={codeId}
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            autoFocus
-            maxLength={6}
             value={code}
-            onChange={(e) => {
-              setCode(e.target.value.replace(/\D/g, ""));
+            onChange={(next) => {
+              setCode(next);
               setError(undefined);
               verify.reset();
             }}
-            aria-invalid={error || apiError ? true : undefined}
-            aria-describedby={fieldDescribedBy(codeId, { error: error ?? apiError ?? undefined })}
-            className={`${inputClass} text-center font-mono text-lg tracking-[0.5em]`}
+            onComplete={(value) => {
+              if (!verify.isPending) runVerify(value);
+            }}
+            autoFocus
             disabled={verify.isPending}
+            invalid={error || apiError ? true : undefined}
+            describedBy={fieldDescribedBy(codeId, { error: error ?? apiError ?? undefined })}
           />
         </Field>
         <Button type="submit" variant="primary" className="w-full" loading={verify.isPending}>

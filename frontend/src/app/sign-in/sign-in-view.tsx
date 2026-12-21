@@ -13,6 +13,7 @@ import { safeCallbackPath } from "@/lib/session/auth-redirect";
 import { useLogin, useVerifyLogin } from "@/features/auth/use-auth";
 import { Button } from "@/components/ui/button";
 import { Field, fieldDescribedBy, inputClass } from "@/components/ui/field";
+import { OtpInput } from "@/components/ui/otp-input";
 import {
   AuthCard as Card,
   AuthFallback,
@@ -185,13 +186,17 @@ function CodeStep({ email, onBack }: { email: string; onBack: () => void }) {
   const [error, setError] = useState<string | undefined>();
   const verify = useVerifyLogin();
 
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    if (!/^\d{6}$/.test(code.trim())) {
+  function runVerify(value: string) {
+    if (!/^\d{6}$/.test(value)) {
       setError("Enter the 6-digit code from the email.");
       return;
     }
-    verify.mutate({ email, code: code.trim() });
+    verify.mutate({ email, code: value });
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    runVerify(code.trim());
   }
 
   const apiError = verify.error
@@ -215,22 +220,21 @@ function CodeStep({ email, onBack }: { email: string; onBack: () => void }) {
       />
       <form onSubmit={submit} noValidate className="space-y-4">
         <Field id={codeId} label="Code" error={error ?? apiError ?? undefined}>
-          <input
+          <OtpInput
             id={codeId}
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            autoFocus
-            maxLength={6}
             value={code}
-            onChange={(e) => {
-              setCode(e.target.value.replace(/\D/g, ""));
+            onChange={(next) => {
+              setCode(next);
               setError(undefined);
               verify.reset();
             }}
-            aria-invalid={error || apiError ? true : undefined}
-            aria-describedby={fieldDescribedBy(codeId, { error: error ?? apiError ?? undefined })}
-            className={`${inputClass} text-center font-mono text-lg tracking-[0.5em]`}
+            onComplete={(value) => {
+              if (!verify.isPending) runVerify(value);
+            }}
+            autoFocus
             disabled={verify.isPending}
+            invalid={error || apiError ? true : undefined}
+            describedBy={fieldDescribedBy(codeId, { error: error ?? apiError ?? undefined })}
           />
         </Field>
         <Button type="submit" variant="primary" className="w-full" loading={verify.isPending}>
