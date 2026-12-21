@@ -23,6 +23,10 @@ export function useStartSync() {
     mutationFn: (input: { sortMode: SortMode; consent: boolean }) => api.startSync(businessId, input),
     onSuccess: (data) => {
       queryClient.setQueryData(queryKeys.sync(businessId), data);
+      // Starting a sync unlinks the number for a fresh scan, so the connection and the
+      // numbers list both change — refetch them instead of leaving a stale "Connected".
+      void queryClient.invalidateQueries({ queryKey: queryKeys.whatsapp(businessId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.numbers(businessId) });
       toast({ text: "Sync started. This can take a few minutes.", tone: "info" });
     },
   });
@@ -33,7 +37,12 @@ export function useCancelSync() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () => api.cancelSync(businessId),
-    onSuccess: (data) => queryClient.setQueryData(queryKeys.sync(businessId), data),
+    onSuccess: (data) => {
+      queryClient.setQueryData(queryKeys.sync(businessId), data);
+      // Cancelling can leave the number unlinked, so refresh connection + numbers too.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.whatsapp(businessId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.numbers(businessId) });
+    },
   });
 }
 

@@ -1,11 +1,15 @@
 "use client";
 
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Phone, Plus } from "lucide-react";
 import { describeError, isApiError } from "@/lib/api/errors";
 import { formatPhone } from "@/lib/format";
 import { cn } from "@/lib/cn";
+import { queryKeys } from "@/lib/query-keys";
+import { useWorkspace } from "@/lib/session/session-context";
 import { useAddNumber, useNumbers } from "@/features/sync/use-sync";
+import { useWhatsApp } from "@/features/settings/use-settings";
 import { Button } from "@/components/ui/button";
 import { Field, fieldDescribedBy, inputClass } from "@/components/ui/field";
 import { Modal } from "@/components/ui/modal";
@@ -22,7 +26,17 @@ const STATUS: Record<string, { label: string; tone: string }> = {
 /** Add account (PRD v4): more than one WhatsApp number for the same business. */
 export function NumbersCard({ canManage }: { canManage: boolean }) {
   const numbers = useNumbers();
+  const wa = useWhatsApp();
+  const queryClient = useQueryClient();
+  const { businessId } = useWorkspace();
   const [adding, setAdding] = useState(false);
+  // The main number mirrors the WhatsApp connection, which can change out of band
+  // (QR scanned on the phone, or unlinked for a sync). Refetch the list whenever the
+  // connection status flips, so it doesn't sit on a stale status until a page reload.
+  const connectionStatus = wa.data?.status;
+  useEffect(() => {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.numbers(businessId) });
+  }, [connectionStatus, businessId, queryClient]);
   return (
     <SectionCard
       id="numbers"
