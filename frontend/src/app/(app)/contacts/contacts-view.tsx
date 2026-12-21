@@ -39,7 +39,6 @@ export function ContactsView() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="space-y-1">
           <h1 className="font-display text-2xl font-medium tracking-tight md:text-[1.75rem]">Contacts</h1>
-          <p className="text-sm text-ink-muted">Everyone who&apos;s messaged you or been imported, grouped into lists for broadcasts.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           {can("contacts:lists") ? (

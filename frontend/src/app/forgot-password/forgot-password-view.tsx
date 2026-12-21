@@ -65,7 +65,7 @@ export function ForgotPasswordView() {
 
   return (
     <AuthCard>
-      <AuthHeader title="Forgot your password?" description="Enter your email and we'll send you a link to choose a new one." />
+      <AuthHeader title="Forgot your password?" />
       <form onSubmit={submit} noValidate className="space-y-4">
         <Field id={emailId} label="Email" error={error}>
           <input

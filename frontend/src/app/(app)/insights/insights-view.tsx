@@ -55,7 +55,6 @@ export function InsightsView() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="space-y-1">
           <h1 className="font-display text-2xl font-medium tracking-tight md:text-[1.75rem]">Insights</h1>
-          <p className="text-sm text-ink-muted">How auto-replies and your team are handling WhatsApp inquiries.</p>
         </div>
         {stats.isFetching && !stats.isPending ? (
           <span role="status" className="text-xs text-ink-subtle">

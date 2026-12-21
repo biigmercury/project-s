@@ -382,7 +382,6 @@ function RoleEditor({ role, onClose }: { role: RoleDTO | null; onClose: () => vo
       open
       size="lg"
       title={role ? `Edit ${role.name}` : "New custom role"}
-      description="Tick what people with this role can do. Only the owner can manage the team."
       onClose={onClose}
       busy={save.isPending || del.isPending}
       footer={

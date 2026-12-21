@@ -95,7 +95,6 @@ function WhatsAppSection({ canManage }: { canManage: boolean }) {
     <SectionCard
       id="whatsapp"
       title="WhatsApp connection"
-      description="Use a test or secondary number only: this pilot connection runs through WhatsApp Web (Baileys), not the official Cloud API."
       action={status ? <span className={cn("inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium whitespace-nowrap", status.tone)}>{status.icon}{status.label}</span> : null}
     >
       {wa.isPending ? (
@@ -391,7 +390,6 @@ function AutomationForm({
             checked={draft.autoReplyEnabled}
             onChange={(autoReplyEnabled) => patch({ autoReplyEnabled })}
             label={draft.autoReplyEnabled ? "Auto-reply is on" : "Auto-reply is off"}
-            description="When off, no automatic replies, menus or hand-off messages are sent. Messages still arrive in the dashboard."
           />
           <div className="grid gap-4 sm:grid-cols-3">
             {numberField(ids.cooldown, "replyCooldownMinutes", "Cooldown (minutes)", "The same reply isn't sent to the same customer again within this time.", 0, 7 * 24 * 60)}
@@ -524,7 +522,6 @@ function AutomationForm({
 
         <SectionCard
           title="Lead sources"
-          description="When a new customer's first message contains a phrase, their lead gets that source (e.g. “saw your ad” → Facebook ad)."
           action={
             canEdit ? (
               <Button

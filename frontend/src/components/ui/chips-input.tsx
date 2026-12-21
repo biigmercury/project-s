@@ -92,7 +92,7 @@ export function ChipsInput({
             placeholder={values.length ? "Add another" : placeholder}
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined}
-            className="h-7 min-w-28 flex-1 bg-transparent text-sm outline-none placeholder:text-ink-subtle"
+            className="h-7 min-w-28 flex-1 bg-transparent text-sm pointer-coarse:text-base outline-none placeholder:text-ink-subtle"
           />
         ) : null}
       </div>

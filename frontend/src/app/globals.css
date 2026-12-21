@@ -360,6 +360,22 @@
       scroll-behavior: auto !important;
     }
   }
+
+  /*
+   * iOS Safari zooms the page in when a text control under 16px is focused and
+   * leaves it zoomed, which users hit while moving between pages. On touch
+   * screens, hold every text-entry control at 16px. !important is needed here
+   * to beat Tailwind's text-sm/text-xs, which sit in a later cascade layer;
+   * desktop (fine pointer) keeps the smaller type. The shared control classes
+   * also carry pointer-coarse:text-base so the intent is visible at the usage.
+   */
+  @media (pointer: coarse) {
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]),
+    select,
+    textarea {
+      font-size: 16px !important;
+    }
+  }
 }
 
 /*

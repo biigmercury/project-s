@@ -120,7 +120,7 @@ export function ImportView() {
 
       {p ? (
         <>
-          <SectionCard title="2. Check the preview" description="Duplicates are numbers you already have; they're added to the list but not created again.">
+          <SectionCard title="2. Check the preview">
             <div className="grid grid-cols-3 gap-3">
               <Count label="New" value={p.new} tone="good" />
               <Count label="Already there" value={p.duplicates} />

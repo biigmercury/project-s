@@ -46,6 +46,7 @@ export function fieldDescribedBy(
 }
 
 export const inputClass =
-  "w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-subtle " +
+  // pointer-coarse:text-base keeps touch controls at 16px so iOS Safari doesn't zoom the page in on focus.
+  "w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm pointer-coarse:text-base text-ink placeholder:text-ink-subtle " +
   "transition-colors hover:border-line-strong disabled:cursor-not-allowed disabled:opacity-60 " +
   "aria-[invalid=true]:border-danger";

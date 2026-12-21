@@ -17,11 +17,11 @@ export function AuthCard({ children }: { children: ReactNode }) {
   );
 }
 
-export function AuthHeader({ title, description }: { title: string; description: ReactNode }) {
+export function AuthHeader({ title, description }: { title: string; description?: ReactNode }) {
   return (
     <div className="space-y-1.5">
       <h1 className="font-display text-xl font-medium">{title}</h1>
-      <p className="text-sm text-ink-muted">{description}</p>
+      {description ? <p className="text-sm text-ink-muted">{description}</p> : null}
     </div>
   );
 }

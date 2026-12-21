@@ -41,7 +41,7 @@ const DESKTOP_QUERY = "(min-width: 768px)";
 
 /** Glass controls (dark frosted pill) shared by the search, dropdowns and dates. */
 const glassControl =
-  "glass-dark h-11 min-w-0 rounded-full text-sm text-ink transition-colors";
+  "glass-dark h-11 min-w-0 rounded-full text-sm pointer-coarse:text-base text-ink transition-colors";
 const selectClass = `${glassControl} w-full cursor-pointer px-4 md:w-auto`;
 /** Visible label in the phone sheet, screen-reader only on desktop. */
 const sheetLabel = "text-xs font-medium text-ink-muted md:sr-only";

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
@@ -20,21 +20,18 @@ import {
   EMAIL_PATTERN,
   FormError,
   FormNotice,
-  GoogleMark,
   MockNote,
-  OrDivider,
   PasswordInput,
 } from "@/components/auth/auth-card";
 
 /**
- * Email + password or Google sign-in. The backend sets an httpOnly session
+ * Email + password sign-in. The backend sets an httpOnly session
  * cookie. New businesses sign up at /sign-up; teammates join from an invite.
  *
  * URL parameters:
  *   callbackUrl  same-origin path to return to (checked by safeCallbackPath)
  *   signedOut=1  shown after signing out
  *   reset=1      shown after a password reset
- *   mockGoogle=1 mock mode only: the Google button signs in as the demo owner
  */
 export function SignInView() {
   const router = useRouter();
@@ -42,16 +39,7 @@ export function SignInView() {
   const callbackPath = safeCallbackPath(searchParams.get("callbackUrl"));
   const signedOut = searchParams.get("signedOut") === "1";
   const reset = searchParams.get("reset") === "1";
-  const mockGoogle = API_MODE === "mock" && searchParams.get("mockGoogle") === "1";
   const login = useLogin();
-  const startedGoogle = useRef(false);
-
-  // Mock mode has no Google: pretend the demo owner signed in with it.
-  useEffect(() => {
-    if (!mockGoogle || startedGoogle.current) return;
-    startedGoogle.current = true;
-    login.mutate({ email: "amara@example.com", password: DEMO_PASSWORD });
-  }, [mockGoogle, login]);
 
   const session = useQuery({
     queryKey: queryKeys.session,
@@ -68,25 +56,22 @@ export function SignInView() {
   }, [session.isSuccess, callbackPath, router]);
 
   const firstCheck = session.isPending && !session.isFetchedAfterMount;
-  if (firstCheck || session.isSuccess || mockGoogle) return <SignInFallback />;
+  if (firstCheck || session.isSuccess) return <SignInFallback />;
 
   return (
     <SignInForm
-      callbackPath={callbackPath}
       notice={
         signedOut ? (
           <FormNotice>You&apos;ve signed out.</FormNotice>
         ) : reset ? (
           <FormNotice>Your password is changed. Sign in with the new one.</FormNotice>
-        ) : searchParams.get("error") === "google" ? (
-          <FormError>Google sign-in didn&apos;t finish. Try again, or use your email and password.</FormError>
         ) : null
       }
     />
   );
 }
 
-function SignInForm({ notice, callbackPath }: { notice: ReactNode; callbackPath: string }) {
+function SignInForm({ notice }: { notice: ReactNode }) {
   const ids = { email: useId(), password: useId() };
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -176,14 +161,6 @@ function SignInForm({ notice, callbackPath }: { notice: ReactNode; callbackPath:
         </Button>
       </form>
 
-      <OrDivider />
-      <a
-        href={api.googleSignInUrl(callbackPath)}
-        className="flex h-11 w-full items-center justify-center gap-2 rounded-full border border-line bg-surface text-sm font-medium transition-colors hover:bg-surface-2"
-      >
-        <GoogleMark />
-        Continue with Google
-      </a>
       <p className="text-center text-sm text-ink-muted">
         New to Skillboost?{" "}
         <Link href="/sign-up" className="font-medium text-ink underline underline-offset-4">

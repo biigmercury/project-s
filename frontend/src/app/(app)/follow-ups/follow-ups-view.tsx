@@ -143,7 +143,7 @@ export function FollowUpsView() {
       </div>
 
       {scheduled.data?.length ? (
-        <SectionCard title="Scheduled messages" description="Sent automatically at these times. Each stops by itself if the customer replies, opts out, converts or is lost.">
+        <SectionCard title="Scheduled messages">
           <ScheduledList items={scheduled.data} canEdit={can("followup:schedule")} showLead />
         </SectionCard>
       ) : null}

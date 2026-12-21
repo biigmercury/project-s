@@ -4,7 +4,7 @@ import { useEffect, useId, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, MailCheck, UserPlus } from "lucide-react";
-import { api, API_MODE } from "@/lib/api";
+import { API_MODE } from "@/lib/api";
 import { describeError, isApiError } from "@/lib/api/errors";
 import { MOCK_EMAIL_CODE } from "@/lib/api/mock/mock-v2";
 import { useResendCode, useSignUp, useVerifyEmail } from "@/features/auth/use-auth";
@@ -15,9 +15,7 @@ import {
   AuthHeader,
   EMAIL_PATTERN,
   FormError,
-  GoogleMark,
   MockNote,
-  OrDivider,
   PASSWORD_HINT,
   PASSWORD_PATTERN,
   PasswordInput,
@@ -84,7 +82,7 @@ function DetailsStep({ onSent }: { onSent: (fields: Fields) => void }) {
 
   return (
     <AuthCard>
-      <AuthHeader title="Create your account" description="Set up your business on Skillboost. You'll be its owner and can invite your team after." />
+      <AuthHeader title="Create your account" />
       <form onSubmit={submit} noValidate className="space-y-4">
         <Field id={ids.name} label="Your name" error={errorFor("name")}>
           {input("name", { autoComplete: "name" })}
@@ -111,14 +109,6 @@ function DetailsStep({ onSent }: { onSent: (fields: Fields) => void }) {
           Create account
         </Button>
       </form>
-      <OrDivider />
-      <a
-        href={api.googleSignInUrl("/onboarding")}
-        className="flex h-11 w-full items-center justify-center gap-2 rounded-full border border-line bg-surface text-sm font-medium transition-colors hover:bg-surface-2"
-      >
-        <GoogleMark />
-        Sign up with Google
-      </a>
       <p className="text-center text-sm text-ink-muted">
         Already have an account?{" "}
         <Link href="/sign-in" className="font-medium text-ink underline underline-offset-4">

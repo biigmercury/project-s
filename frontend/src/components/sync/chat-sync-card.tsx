@@ -199,17 +199,48 @@ function Choice({ selected, onSelect, icon, title, body }: { selected: boolean; 
   );
 }
 
-/** Low-confidence chats: confirm the suggested status or pick another. */
+/** Low-confidence chats: confirm the suggested status (one by one or all at once) or pick another. */
 function ReviewList() {
   const review = useReview();
   const resolve = useResolveReview();
+  const [picks, setPicks] = useState<Record<string, LeadStatus>>({});
+  const [confirmingAll, setConfirmingAll] = useState(false);
   if (!review.data?.length) return null;
+  const items = review.data;
+  const statusFor = (r: (typeof items)[number]) => picks[r.leadId] ?? r.suggestedStatus;
+
+  // No bulk endpoint, so confirm each in turn; stop on the first error so the rest can be retried.
+  async function confirmAll() {
+    setConfirmingAll(true);
+    try {
+      for (const r of items) await resolve.mutateAsync({ leadId: r.leadId, status: statusFor(r) });
+    } catch {
+      // The error shows below; the ones already confirmed have left the list.
+    } finally {
+      setConfirmingAll(false);
+    }
+  }
+
   return (
     <div className="space-y-2">
-      <h3 className="text-sm font-medium">Needs review</h3>
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="text-sm font-medium">Needs review</h3>
+        {items.length > 1 ? (
+          <Button size="sm" variant="ghost" loading={confirmingAll} onClick={confirmAll}>
+            Confirm all ({items.length})
+          </Button>
+        ) : null}
+      </div>
       <ul className="space-y-2">
-        {review.data.map((r) => (
-          <ReviewRow key={r.leadId} item={r} saving={resolve.isPending && resolve.variables?.leadId === r.leadId} onPick={(status) => resolve.mutate({ leadId: r.leadId, status })} />
+        {items.map((r) => (
+          <ReviewRow
+            key={r.leadId}
+            item={r}
+            status={statusFor(r)}
+            onStatusChange={(status) => setPicks((p) => ({ ...p, [r.leadId]: status }))}
+            saving={confirmingAll || (resolve.isPending && resolve.variables?.leadId === r.leadId)}
+            onConfirm={() => resolve.mutate({ leadId: r.leadId, status: statusFor(r) })}
+          />
         ))}
       </ul>
       {resolve.error ? (
@@ -223,14 +254,17 @@ function ReviewList() {
 
 function ReviewRow({
   item,
+  status,
+  onStatusChange,
   saving,
-  onPick,
+  onConfirm,
 }: {
   item: { leadId: string; conversationId: string; name: string | null; phone: string; suggestedStatus: LeadStatus; confidence: number; lastMessage: string };
+  status: LeadStatus;
+  onStatusChange: (status: LeadStatus) => void;
   saving: boolean;
-  onPick: (status: LeadStatus) => void;
+  onConfirm: () => void;
 }) {
-  const [status, setStatus] = useState<LeadStatus>(item.suggestedStatus);
   const selectId = useId();
   return (
     <li className="flex flex-wrap items-center gap-3 rounded-2xl bg-surface-2 px-3 py-2.5">
@@ -246,14 +280,14 @@ function ReviewRow({
       <label htmlFor={selectId} className="sr-only">
         Status for {item.name ?? item.phone}
       </label>
-      <select id={selectId} value={status} onChange={(e) => setStatus(e.target.value as LeadStatus)} className="h-9 rounded-full border border-line bg-surface px-3 text-sm">
+      <select id={selectId} value={status} onChange={(e) => onStatusChange(e.target.value as LeadStatus)} disabled={saving} className="h-9 rounded-full border border-line bg-surface px-3 text-sm pointer-coarse:text-base">
         {LEAD_STATUSES.map((s) => (
           <option key={s} value={s}>
             {LEAD_STATUS_LABEL[s]}
           </option>
         ))}
       </select>
-      <Button size="sm" variant="primary" loading={saving} onClick={() => onPick(status)}>
+      <Button size="sm" variant="primary" loading={saving} onClick={onConfirm}>
         Confirm
       </Button>
     </li>

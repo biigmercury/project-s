@@ -84,10 +84,10 @@ export function NotificationsView() {
       <SectionCard title="What to ping me about">
         {settings.data ? (
           <div className="space-y-4">
-            <Switch checked={settings.data.needsPerson} onChange={toggle("needsPerson")} label="A customer needs a person" description="When auto-reply hands a chat to the team." />
-            <Switch checked={settings.data.handedBack} onChange={toggle("handedBack")} label="A chat is handed back" description="When a teammate hands a chat back to the queue." />
-            <Switch checked={settings.data.broadcastDone} onChange={toggle("broadcastDone")} label="My broadcast finished" description="With delivered and failed counts." />
-            <Switch checked={settings.data.sound} onChange={toggle("sound")} label="Play a sound" description="A short chime for pings while the app is open." />
+            <Switch checked={settings.data.needsPerson} onChange={toggle("needsPerson")} label="A customer needs a person" />
+            <Switch checked={settings.data.handedBack} onChange={toggle("handedBack")} label="A chat is handed back" />
+            <Switch checked={settings.data.broadcastDone} onChange={toggle("broadcastDone")} label="My broadcast finished" />
+            <Switch checked={settings.data.sound} onChange={toggle("sound")} label="Play a sound" />
             {update.error ? (
               <p role="alert" className="text-sm text-danger-text">
                 {describeError(update.error)}

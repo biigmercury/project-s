@@ -99,7 +99,7 @@ export function BillingView() {
             ) : null}
           </SectionCard>
 
-          <SectionCard title="By type of message" description="What each kind of message cost this month.">
+          <SectionCard title="By type of message">
             <CostBars rows={b.byCategory} prices={b.prices} currency={b.currency} />
           </SectionCard>
 

@@ -39,10 +39,6 @@ export function RepliesView() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="space-y-1">
           <h1 className="font-display text-2xl font-medium tracking-tight md:text-[1.75rem]">Replies</h1>
-          <p className="max-w-2xl text-sm text-ink-muted">
-            Your approved replies. When a customer&apos;s message contains one of a reply&apos;s keywords, they get that
-            reply exactly as written. Nothing is generated or reworded.
-          </p>
         </div>
         {canEdit ? (
           <Button variant="primary" onClick={() => setEditing("new")} icon={<Plus className="size-4" aria-hidden />}>
@@ -105,7 +101,6 @@ function ReplyTester({ initialText }: { initialText: string }) {
   return (
     <SectionCard
       title="Test a message"
-      description="Type what a customer might send and see what would go out. Nothing is sent to WhatsApp. (Cooldowns and a recently sent menu are ignored here.)"
     >
       <form onSubmit={submit} className="flex flex-col gap-2 sm:flex-row">
         <label htmlFor={id} className="sr-only">

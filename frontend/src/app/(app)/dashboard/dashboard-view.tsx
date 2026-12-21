@@ -132,7 +132,6 @@ export function DashboardView() {
         ) : (
           <EmptyState
             title="No leads yet"
-            description="When a customer messages your connected WhatsApp number, they'll appear here automatically."
           />
         )
       ) : (
