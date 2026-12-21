@@ -61,7 +61,15 @@ export function useResolveReview() {
 
 export function useNumbers() {
   const { businessId } = useWorkspace();
-  return useQuery({ queryKey: queryKeys.numbers(businessId), queryFn: () => api.listNumbers(businessId), select: (d) => d.items });
+  return useQuery({
+    queryKey: queryKeys.numbers(businessId),
+    queryFn: () => api.listNumbers(businessId),
+    select: (d) => d.items,
+    // A number links out of band once its QR/code is scanned, so poll while any is
+    // still pairing to pick up the linked number without needing a page change.
+    refetchInterval: (query) =>
+      query.state.data?.items.some((n) => n.status === "WAITING_QR" || n.status === "CONNECTING") ? POLL_MS.whatsappPairing : false,
+  });
 }
 
 export function useAddNumber() {

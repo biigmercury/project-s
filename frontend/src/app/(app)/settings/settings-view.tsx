@@ -164,9 +164,14 @@ function WhatsAppSection({ canManage }: { canManage: boolean }) {
                   Reconnect
                 </Button>
               ) : null}
-              {c.status !== "DISCONNECTED" ? (
+              {c.status === "CONNECTED" ? (
                 <Button variant="outline-danger" size="sm" disabled={action.isPending} onClick={() => setConfirmDisconnect(true)}>
                   Disconnect
+                </Button>
+              ) : c.status === "WAITING_QR" || c.status === "CONNECTING" ? (
+                // Nothing is linked yet, so this cancels the pending attempt rather than disconnecting a number.
+                <Button variant="ghost" size="sm" disabled={action.isPending} onClick={() => action.mutate("disconnect")}>
+                  Cancel
                 </Button>
               ) : null}
             </div>
